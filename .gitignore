@@ -5,3 +5,5 @@ __pycache__/
 data/
 telegram_token.txt
 telegram_owner.txt
+wallet_key.txt
+*.key

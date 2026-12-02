@@ -39,13 +39,28 @@ class PaperExecutor:
         return Fill(True, sol=sol, tokens=tokens, price=price, sig="paper")
 
 
+def load_keypair(secret: str):
+    """Accept a Phantom-style base58 key or a Solana CLI / Solflare [1,2,...] array."""
+    import json
+    from solders.keypair import Keypair
+    secret = secret.strip()
+    try:
+        if secret.startswith("["):
+            return Keypair.from_bytes(bytes(json.loads(secret)))
+        return Keypair.from_base58_string(secret)
+    except Exception:
+        # never echo the secret itself
+        raise SystemExit("Wallet private key is not valid. Paste the PRIVATE key "
+                         "(base58 from Phantom, or the [..] array), not the address.") from None
+
+
 class JupiterExecutor:
     """Real swaps. Requires `solders` and MEMEBOT_PRIVATE_KEY (base58)."""
 
     def __init__(self, cfg: ExecConfig, private_key_b58: str):
         from solders.keypair import Keypair  # lazy: only needed for live
         self.cfg = cfg
-        self.kp = Keypair.from_base58_string(private_key_b58)
+        self.kp = load_keypair(private_key_b58)
         self.pubkey = str(self.kp.pubkey())
         self.s = requests.Session()
         log.warning("LIVE trading enabled for wallet %s", self.pubkey)

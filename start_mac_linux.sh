@@ -8,6 +8,12 @@ if [ ! -f telegram_token.txt ]; then
 fi
 export MEMEBOT_TELEGRAM_TOKEN="$(cat telegram_token.txt)"
 python3 -m pip install -q requests
+if [ -f wallet_key.txt ]; then
+  chmod 600 wallet_key.txt
+  export MEMEBOT_PRIVATE_KEY="$(cat wallet_key.txt)"
+  python3 -m pip install -q solders
+  echo 'Wallet key found - set mode = "live" in config.toml to trade real SOL.'
+fi
 while true; do
   python3 -m memebot
   echo "memebot stopped - restarting in 10s (Ctrl+C twice to quit)"; sleep 10

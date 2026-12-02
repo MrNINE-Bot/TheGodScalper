@@ -30,9 +30,16 @@ Commands (accepted only from your chat id): `/status` `/positions` `/trades`
 `/pause` `/resume` `/closeall` `/help`.
 
 ## Live mode (real money)
-1. Use a **fresh burner wallet** that holds only what you can afford to lose.
-2. `export MEMEBOT_PRIVATE_KEY=<base58>`. Set `MEMEBOT_RPC_URL` to a paid RPC.
-3. Set `mode = "live"` in config.toml. Start with a tiny `position_size_sol`.
+1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
+   Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.
+2. Phantom: Settings -> Manage Accounts -> (bot account) -> Show Private Key -> copy.
+3. In the bot folder create **`wallet_key.txt`** and paste the key into it (one line, nothing else).
+   It is git-ignored. Never share it, upload it, or paste it into chats.
+4. In `config.toml` set `mode = "live"` and start small: `position_size_sol = 0.05`.
+5. Start with `start_windows.bat` / `./start_mac_linux.sh`. Telegram shows each real trade with a Solscan link.
+
+To go back to simulated trading set `mode = "paper"`. To stop instantly: `/closeall` in Telegram, then close the bot.
+Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reliable than the public RPC.
 
 ## Layout
 | file | role |
