@@ -35,9 +35,9 @@ def main():
 
     bot = Bot(cfg)
     if args.telegram_test:
-        if not bot.tg:
-            raise SystemExit("telegram not configured: set MEMEBOT_TELEGRAM_TOKEN and "
-                             "MEMEBOT_TELEGRAM_CHAT_ID")
+        if not bot.tg or not bot.tg.chat_id:
+            raise SystemExit("telegram not ready: set MEMEBOT_TELEGRAM_TOKEN, start the bot "
+                             "and send it /start in Telegram first")
         bot.tg.send_now("✅ memebot test message\n\n" + bot.status_text())
         print("sent - check Telegram")
         return

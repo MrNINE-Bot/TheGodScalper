@@ -6,6 +6,7 @@ import signal
 import threading
 import time
 from datetime import date
+from pathlib import Path
 
 from .config import Config
 from .dexscreener import DexScreener, PairSnapshot
@@ -57,10 +58,13 @@ class Bot:
         t = self.cfg.telegram
         if not t.enabled:
             return None
-        if not (t.token and t.chat_id):
-            log.info("telegram off (set MEMEBOT_TELEGRAM_TOKEN and MEMEBOT_TELEGRAM_CHAT_ID)")
+        if not t.token:
+            log.info("telegram off (set MEMEBOT_TELEGRAM_TOKEN)")
             return None
-        tg = Telegram(t.token, t.chat_id)
+        claim = str(Path(self.cfg.execution.state_file).with_name("telegram_owner.txt"))
+        tg = Telegram(t.token, t.chat_id, claim_file=claim)
+        if not tg.chat_id:
+            log.warning("telegram: no owner yet - open your bot in Telegram and send /start")
         tg.command("start")(lambda _: HELP)
         tg.command("help")(lambda _: HELP)
         tg.command("status")(lambda _: self.status_text())

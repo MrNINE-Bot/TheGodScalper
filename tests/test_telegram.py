@@ -92,3 +92,21 @@ def test_buy_notification(tmp_path):
         botmod.entry_signal = orig
     assert "T1" in bot.pf.positions
     assert "BUY" in fake.sent[-1]["text"] and fake.sent[-1]["chat_id"] == "42"
+
+
+def test_first_start_claims_owner(tmp_path):
+    cfg = Config()
+    cfg.execution.state_file = str(tmp_path / "s.json")
+    cfg.telegram.token = "TOKEN"
+    bot = Bot(cfg)
+    fake = FakeSession()
+    bot.tg.s = fake
+    bot.tg.send = lambda m: bot.tg.chat_id and bot.tg.send_now(m)
+    bot.tg.handle_update(update(7, "/status"))      # no owner yet: ignored
+    assert fake.sent == []
+    bot.tg.handle_update(update(7, "/start"))
+    assert bot.tg.chat_id == "7" and "Linked" in fake.sent[-1]["text"]
+    bot.tg.handle_update(update(8, "/start"))       # second person can't take over
+    assert bot.tg.chat_id == "7" and len(fake.sent) == 1
+    bot2 = Bot(cfg)                                 # persisted across restarts
+    assert bot2.tg.chat_id == "7"

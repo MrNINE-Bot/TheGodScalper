@@ -10,6 +10,7 @@ import logging
 import queue
 import threading
 import time
+from pathlib import Path
 from typing import Callable
 
 import requests
@@ -34,9 +35,14 @@ def esc(s) -> str:
 
 
 class Telegram:
-    def __init__(self, token: str, chat_id: str, session: requests.Session | None = None):
+    def __init__(self, token: str, chat_id: str | None, session: requests.Session | None = None,
+                 claim_file: str | None = None):
         self.token = token
-        self.chat_id = str(chat_id)
+        self.claim_file = claim_file
+        if not chat_id and claim_file and Path(claim_file).exists():
+            chat_id = Path(claim_file).read_text().strip()
+        # No chat id yet: the first chat that sends /start becomes the owner.
+        self.chat_id = str(chat_id) if chat_id else None
         self.s = session or requests.Session()
         self.outbox: queue.Queue[str | None] = queue.Queue()
         self.handlers: dict[str, Callable[[str], str | None]] = {}
@@ -60,8 +66,9 @@ class Telegram:
 
     # ---- public ----
     def send(self, text: str):
-        """Queue a message (non-blocking)."""
-        self.outbox.put(text)
+        """Queue a message (non-blocking). Dropped until an owner is linked."""
+        if self.chat_id:
+            self.outbox.put(text)
 
     def command(self, name: str):
         def deco(fn):
@@ -73,8 +80,8 @@ class Telegram:
         try:
             me = self._call("getMe")
             log.info("telegram connected as @%s", me.get("username"))
-            # skip commands sent while the bot was offline
-            pending = self._call("getUpdates", offset=-1, timeout=0)
+            # skip commands sent while offline (unless we still need a /start claim)
+            pending = self._call("getUpdates", offset=-1, timeout=0) if self.chat_id else []
             if pending:
                 self.offset = pending[-1]["update_id"] + 1
         except Exception as e:
@@ -121,7 +128,16 @@ class Telegram:
 
     def handle_update(self, u: dict):
         msg = u.get("message") or {}
-        if str((msg.get("chat") or {}).get("id")) != self.chat_id:
+        sender = str((msg.get("chat") or {}).get("id"))
+        if self.chat_id is None and (msg.get("text") or "").startswith("/start"):
+            self.chat_id = sender
+            if self.claim_file:
+                Path(self.claim_file).write_text(sender)
+            log.info("telegram owner linked: chat %s", sender)
+            self.send("🔗 <b>Linked!</b> This chat now controls memebot. "
+                      "Other chats are ignored.\n\n" + HELP)
+            return
+        if sender != self.chat_id:
             return  # ignore strangers
         text = (msg.get("text") or "").strip()
         if not text.startswith("/"):

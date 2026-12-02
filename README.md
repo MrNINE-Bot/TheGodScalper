@@ -17,16 +17,12 @@ python -m pytest -q
 ```
 
 ## Telegram progress & control
-1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token it gives you.
-2. Open your new bot and send it `/start`.
-3. Run:
-   ```bash
-   export MEMEBOT_TELEGRAM_TOKEN=<token>
-   python -m memebot --telegram-chat-id      # prints your chat id
-   export MEMEBOT_TELEGRAM_CHAT_ID=<id>
-   python -m memebot --telegram-test         # sends a test message
-   python -m memebot                         # run with alerts on
-   ```
+1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token.
+2. Put it in `.env` as `MEMEBOT_TELEGRAM_TOKEN=...` (or `export` it) and start memebot.
+3. Open your bot in Telegram and send `/start`. The first chat to do so becomes
+   the owner (saved in `telegram_owner.txt` next to the state file). Everyone else
+   is ignored. To re-link, delete that file and send `/start` again.
+
 You get messages for every buy and sell (with PnL and reason), errors, the
 daily loss limit, and a status summary every `summary_min` minutes.
 
@@ -63,6 +59,22 @@ docker compose down               # stop (state is saved in data/)
 then follow the comments in `deploy/memebot.service`.
 
 Both restart the bot automatically if it crashes or the server reboots.
+
+## Run on an Android phone (free, no server)
+1. Install **Termux** from F-Droid (the Play Store version is outdated).
+2. In Termux:
+   ```bash
+   pkg update && pkg install -y python git
+   git clone https://github.com/MrNINE-Bot/TheGodScalper.git && cd TheGodScalper
+   pip install requests
+   cp config.example.toml config.toml
+   export MEMEBOT_TELEGRAM_TOKEN=<token from BotFather>
+   termux-wake-lock          # keep running with the screen off
+   python -m memebot
+   ```
+3. Send `/start` to your bot in Telegram.
+
+The bot only runs while the phone is on, online and Termux is open. Use a server for 24/7.
 
 ## Risks
 Most memecoins go to zero. Rugs, honeypots, sandwich/MEV bots and slippage
