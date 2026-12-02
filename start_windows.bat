@@ -9,6 +9,11 @@ if not exist telegram_token.txt (
 )
 set /p MEMEBOT_TELEGRAM_TOKEN=<telegram_token.txt
 python -m pip install -q requests
+if exist wallet_key.txt (
+  set /p MEMEBOT_PRIVATE_KEY=<wallet_key.txt
+  python -m pip install -q solders
+  echo Wallet key found - set mode = "live" in config.toml to trade real SOL.
+)
 :loop
 echo Starting memebot... (close this window to stop)
 python -m memebot
