@@ -1,0 +1,6 @@
+.env
+data/
+state.json*
+config.toml
+__pycache__/
+tests/

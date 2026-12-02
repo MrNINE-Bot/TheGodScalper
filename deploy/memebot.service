@@ -1,0 +1,22 @@
+# Install: sudo cp deploy/memebot.service /etc/systemd/system/
+#          edit User= and paths below, then:
+#          sudo systemctl daemon-reload && sudo systemctl enable --now memebot
+#          journalctl -u memebot -f      # follow logs
+[Unit]
+Description=memebot Solana memecoin trading bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=memebot
+WorkingDirectory=/opt/memebot
+EnvironmentFile=/opt/memebot/.env
+ExecStart=/opt/memebot/.venv/bin/python -m memebot -c /opt/memebot/config.toml
+Restart=always
+RestartSec=10
+# Ctrl+C equivalent so state is saved and Telegram gets the "stopped" message
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

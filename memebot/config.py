@@ -1,0 +1,105 @@
+"""Configuration loading (TOML file + env overrides for secrets)."""
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+
+@dataclass
+class ScanConfig:
+    chain: str = "solana"
+    interval_sec: int = 30
+    min_liquidity_usd: float = 20_000
+    max_liquidity_usd: float = 2_000_000
+    min_volume_h1_usd: float = 25_000
+    min_age_min: float = 10          # skip brand-new pairs (sniping honeypots)
+    max_age_hours: float = 72
+    min_buys_m5: int = 15
+    min_buy_sell_ratio_m5: float = 1.3
+    min_price_change_m5: float = 2.0   # % momentum required to enter
+    max_price_change_h1: float = 300.0 # skip if already mooned too hard
+    max_fdv_usd: float = 20_000_000
+    quote_tokens: list[str] = field(default_factory=lambda: ["SOL"])
+
+
+@dataclass
+class SafetyConfig:
+    use_rugcheck: bool = True
+    max_rugcheck_score: int = 30       # rugcheck score_normalised, 0-100 (lower = safer)
+    reject_on_danger_risk: bool = True
+    blacklist: list[str] = field(default_factory=list)
+
+
+@dataclass
+class RiskConfig:
+    position_size_sol: float = 0.1
+    max_open_positions: int = 3
+    take_profit_pct: float = 60.0
+    stop_loss_pct: float = 20.0
+    trailing_stop_pct: float = 15.0    # from peak, once trailing activates
+    trailing_activate_pct: float = 25.0
+    max_hold_min: float = 120.0
+    daily_loss_limit_sol: float = 0.5  # stop opening positions after this
+    cooldown_min: float = 240.0        # don't re-buy a token for this long
+
+
+@dataclass
+class ExecConfig:
+    mode: str = "paper"                # "paper" or "live"
+    rpc_url: str = "https://api.mainnet-beta.solana.com"
+    jupiter_base: str = "https://lite-api.jup.ag/swap/v1"
+    slippage_bps: int = 300
+    priority_fee_lamports: int | str = "auto"
+    paper_starting_sol: float = 2.0
+    paper_fee_pct: float = 1.0         # simulated slippage+fees per side
+    state_file: str = "state.json"
+
+
+@dataclass
+class TelegramConfig:
+    enabled: bool = True               # active only if token + chat id are set
+    summary_min: float = 60            # periodic status message; 0 = off
+    notify_rejections: bool = False    # also message "unsafe token" skips
+    token: str | None = None           # from env MEMEBOT_TELEGRAM_TOKEN
+    chat_id: str | None = None         # from env MEMEBOT_TELEGRAM_CHAT_ID
+
+
+@dataclass
+class Config:
+    scan: ScanConfig = field(default_factory=ScanConfig)
+    safety: SafetyConfig = field(default_factory=SafetyConfig)
+    risk: RiskConfig = field(default_factory=RiskConfig)
+    execution: ExecConfig = field(default_factory=ExecConfig)
+    telegram: TelegramConfig = field(default_factory=TelegramConfig)
+    private_key: str | None = None     # from env only, never the file
+
+
+def _fill(dc_type, data: dict):
+    known = {f.name for f in fields(dc_type)}
+    unknown = set(data) - known
+    if unknown:
+        raise ValueError(f"Unknown keys in [{dc_type.__name__}]: {sorted(unknown)}")
+    return dc_type(**data)
+
+
+def load_config(path: str | Path | None) -> Config:
+    raw: dict = {}
+    if path and Path(path).exists():
+        raw = tomllib.loads(Path(path).read_text())
+    cfg = Config(
+        scan=_fill(ScanConfig, raw.get("scan", {})),
+        safety=_fill(SafetyConfig, raw.get("safety", {})),
+        risk=_fill(RiskConfig, raw.get("risk", {})),
+        execution=_fill(ExecConfig, raw.get("execution", {})),
+        telegram=_fill(TelegramConfig, raw.get("telegram", {})),
+    )
+    cfg.telegram.token = os.getenv("MEMEBOT_TELEGRAM_TOKEN") or None
+    cfg.telegram.chat_id = os.getenv("MEMEBOT_TELEGRAM_CHAT_ID") or None
+    if os.getenv("MEMEBOT_RPC_URL"):
+        cfg.execution.rpc_url = os.environ["MEMEBOT_RPC_URL"]
+    cfg.private_key = os.getenv("MEMEBOT_PRIVATE_KEY")
+    if cfg.execution.mode not in ("paper", "live"):
+        raise ValueError("execution.mode must be 'paper' or 'live'")
+    return cfg

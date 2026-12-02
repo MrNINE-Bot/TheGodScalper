@@ -1,0 +1,306 @@
+"""Main loop: scan -> filter -> safety -> buy; monitor -> exit. Reports to Telegram."""
+from __future__ import annotations
+
+import logging
+import signal
+import threading
+import time
+from datetime import date
+
+from .config import Config
+from .dexscreener import DexScreener, PairSnapshot
+from .executor import JupiterExecutor, PaperExecutor
+from .portfolio import Portfolio, Position
+from .safety import SafetyChecker
+from .strategy import entry_signal, exit_signal
+from .telegram import HELP, Telegram, esc
+
+log = logging.getLogger("memebot")
+
+
+def _dex_link(token: str, symbol: str) -> str:
+    return f'<a href="https://dexscreener.com/solana/{esc(token)}">{esc(symbol)}</a>'
+
+
+class Bot:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.dex = DexScreener(cfg.scan.chain)
+        self.safety = SafetyChecker(cfg.safety)
+        ex = cfg.execution
+        if ex.mode == "live":
+            if not cfg.private_key:
+                raise SystemExit("live mode needs MEMEBOT_PRIVATE_KEY in the environment")
+            self.exec = JupiterExecutor(ex, cfg.private_key)
+            start = self.exec.sol_balance()
+        else:
+            self.exec = PaperExecutor(ex)
+            start = ex.paper_starting_sol
+        self.pf = Portfolio.load(ex.state_file, start)
+        if ex.mode == "live":
+            self.pf.cash_sol = start  # wallet is the source of truth
+        self.start_value = self.pf.cash_sol + sum(p.cost_sol for p in self.pf.positions.values())
+        self.running = True
+        self.paused = False
+        self.close_all_requested = False
+        self.last_snaps: dict[str, PairSnapshot] = {}
+        self.wake = threading.Event()
+        self.last_summary = time.time()
+        self.loss_limit_notified: date | None = None
+        self.lock = threading.Lock()   # guards portfolio reads from the telegram thread
+        self.tg = self._setup_telegram()
+
+    # ------------------------------------------------------------------
+    # Telegram
+    # ------------------------------------------------------------------
+    def _setup_telegram(self) -> Telegram | None:
+        t = self.cfg.telegram
+        if not t.enabled:
+            return None
+        if not (t.token and t.chat_id):
+            log.info("telegram off (set MEMEBOT_TELEGRAM_TOKEN and MEMEBOT_TELEGRAM_CHAT_ID)")
+            return None
+        tg = Telegram(t.token, t.chat_id)
+        tg.command("start")(lambda _: HELP)
+        tg.command("help")(lambda _: HELP)
+        tg.command("status")(lambda _: self.status_text())
+        tg.command("positions")(lambda _: self.positions_text())
+        tg.command("trades")(lambda _: self.trades_text())
+        tg.command("pause")(self._cmd_pause)
+        tg.command("resume")(self._cmd_resume)
+        tg.command("closeall")(self._cmd_closeall)
+        return tg
+
+    def notify(self, text: str):
+        if self.tg:
+            self.tg.send(text)
+
+    def _cmd_pause(self, _):
+        self.paused = True
+        return "⏸ Paused: no new positions. Open positions are still managed. /resume to continue."
+
+    def _cmd_resume(self, _):
+        self.paused = False
+        return "▶️ Resumed: looking for entries."
+
+    def _cmd_closeall(self, _):
+        if not self.pf.positions:
+            return "No open positions."
+        self.close_all_requested = True
+        self.paused = True
+        self.wake.set()
+        return f"🧯 Closing {len(self.pf.positions)} position(s) now. Bot paused; /resume to continue."
+
+    def _pos_pnl(self, pos: Position) -> tuple[float, float] | None:
+        snap = self.last_snaps.get(pos.token)
+        if not snap or snap.price_native <= 0:
+            return None
+        value = pos.amount * snap.price_native
+        return value, (snap.price_native / pos.entry_price - 1) * 100
+
+    def status_text(self) -> str:
+        with self.lock:
+            s = self.pf.stats()
+            positions = list(self.pf.positions.values())
+            open_value = 0.0
+            for p in positions:
+                v = self._pos_pnl(p)
+                open_value += v[0] if v else p.cost_sol
+            equity = self.pf.cash_sol + open_value
+            total = equity - self.start_value
+            mode = self.cfg.execution.mode.upper()
+            state = "⏸ paused" if self.paused else "▶️ running"
+            lines = [
+                f"<b>📊 memebot</b> [{mode}] {state}",
+                f"Equity: <b>{equity:.4f} SOL</b> ({total:+.4f} since start)",
+                f"Cash: {self.pf.cash_sol:.4f} SOL",
+                f"Realized: {s['realized_sol']:+.4f} SOL | today {self.pf.realized_today():+.4f}",
+                f"Trades closed: {s['closed']} | win rate {s['win_rate']:.0f}%",
+                f"Open: {s['open']}/{self.cfg.risk.max_open_positions}",
+            ]
+        if positions:
+            lines += ["", self.positions_text()]
+        return "\n".join(lines)
+
+    def positions_text(self) -> str:
+        with self.lock:
+            positions = list(self.pf.positions.values())
+            if not positions:
+                return "No open positions."
+            lines = ["<b>Open positions</b>"]
+            for p in positions:
+                v = self._pos_pnl(p)
+                held = (time.time() - p.opened_at) / 60
+                if v:
+                    icon = "🟢" if v[1] >= 0 else "🔴"
+                    lines.append(f"{icon} {_dex_link(p.token, p.symbol)} {v[1]:+.1f}% "
+                                 f"({v[0] - p.cost_sol:+.4f} SOL) | peak "
+                                 f"{(p.peak_price / p.entry_price - 1) * 100:+.1f}% | {held:.0f}m")
+                else:
+                    lines.append(f"⚪ {_dex_link(p.token, p.symbol)} no price yet | {held:.0f}m")
+            return "\n".join(lines)
+
+    def trades_text(self, n: int = 10) -> str:
+        with self.lock:
+            trades = self.pf.trades[-n:]
+        if not trades:
+            return "No trades yet."
+        lines = [f"<b>Last {len(trades)} trades</b>"]
+        for t in reversed(trades):
+            ts = time.strftime("%m-%d %H:%M", time.localtime(t.ts))
+            if t.side == "buy":
+                lines.append(f"🛒 {ts} BUY {esc(t.symbol)} {t.sol:.3f} SOL")
+            else:
+                icon = "✅" if t.pnl_sol > 0 else "❌"
+                lines.append(f"{icon} {ts} SELL {esc(t.symbol)} {t.pnl_sol:+.4f} SOL "
+                             f"<i>{esc(t.reason)}</i>")
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------
+    # Main loop
+    # ------------------------------------------------------------------
+    def run(self, once: bool = False):
+        signal.signal(signal.SIGINT, self._stop)
+        signal.signal(signal.SIGTERM, self._stop)
+        log.info("mode=%s cash=%.4f SOL open=%d", self.cfg.execution.mode,
+                 self.pf.cash_sol, len(self.pf.positions))
+        if self.tg and self.tg.start():
+            self.notify(f"🚀 <b>memebot started</b> [{self.cfg.execution.mode.upper()}]\n"
+                        f"Cash {self.pf.cash_sol:.4f} SOL, {len(self.pf.positions)} open. /help")
+        while self.running:
+            t0 = time.time()
+            try:
+                self.tick()
+            except Exception as e:
+                log.exception("tick failed")
+                self.notify(f"⚠️ tick error: {esc(e)}")
+            with self.lock:
+                self.pf.save(self.cfg.execution.state_file)
+            if once:
+                break
+            self.wake.wait(max(1, self.cfg.scan.interval_sec - (time.time() - t0)))
+            self.wake.clear()
+        with self.lock:
+            self.pf.save(self.cfg.execution.state_file)
+        log.info("stopped. %s", self.pf.stats())
+        if self.tg:
+            self.notify("🛑 <b>memebot stopped</b>\n" + self.status_text())
+            self.tg.stop()
+
+    def _stop(self, *_):
+        log.info("shutdown requested (open positions are kept and resumed next run)")
+        self.running = False
+        self.wake.set()
+
+    def tick(self):
+        candidates = [] if self.close_all_requested else self.dex.discover_tokens()
+        watch = list(dict.fromkeys(list(self.pf.positions) + candidates))
+        snaps = self.dex.best_pairs(watch)
+        self.last_snaps = snaps
+        force = self.close_all_requested
+        self.close_all_requested = False
+        self.manage_positions(snaps, force_reason="manual /closeall" if force else None)
+        if not force:
+            self.look_for_entries(candidates, snaps)
+        s = self.pf.stats()
+        log.info("cash %.4f SOL | open %d | closed %d | win %.0f%% | realized %+.4f SOL",
+                 self.pf.cash_sol, s["open"], s["closed"], s["win_rate"], s["realized_sol"])
+        every = self.cfg.telegram.summary_min
+        if self.tg and every > 0 and time.time() - self.last_summary >= every * 60:
+            self.last_summary = time.time()
+            self.notify(self.status_text())
+
+    def manage_positions(self, snaps: dict[str, PairSnapshot], force_reason: str | None = None):
+        for token, pos in list(self.pf.positions.items()):
+            snap = snaps.get(token)
+            if not snap or snap.price_native <= 0:
+                log.warning("%s: no price this tick", pos.symbol)
+                if not force_reason:
+                    continue
+            price = snap.price_native if snap and snap.price_native > 0 else pos.entry_price
+            pos.peak_price = max(pos.peak_price, price)
+            if force_reason:
+                sell, reason = True, force_reason
+            else:
+                d = exit_signal(pos.entry_price, pos.peak_price, price, pos.opened_at,
+                                self.cfg.risk)
+                sell, reason = d.sell, d.reason
+            if not sell:
+                continue
+            fill = self.exec.sell(token, pos.amount, pos.raw_amount, price)
+            if not fill.ok:
+                log.error("SELL %s failed: %s", pos.symbol, fill.error)
+                self.notify(f"⚠️ SELL {_dex_link(token, pos.symbol)} failed: {esc(fill.error)}")
+                continue
+            with self.lock:
+                pnl_sol = self.pf.close(token, fill.sol, fill.price, reason, fill.sig)
+            pct = pnl_sol / pos.cost_sol * 100 if pos.cost_sol else 0
+            held = (time.time() - pos.opened_at) / 60
+            log.info("SELL %-10s %s -> %.4f SOL (%+.4f) %s",
+                     pos.symbol, reason, fill.sol, pnl_sol, fill.sig)
+            icon = "✅" if pnl_sol > 0 else "❌"
+            self.notify(
+                f"{icon} <b>SELL {_dex_link(token, pos.symbol)}</b>  {pct:+.1f}%\n"
+                f"{pos.cost_sol:.4f} → {fill.sol:.4f} SOL (<b>{pnl_sol:+.4f}</b>) in {held:.0f}m\n"
+                f"Reason: {esc(reason)}\n"
+                f"Realized today: {self.pf.realized_today():+.4f} SOL" + self._sig_line(fill.sig))
+
+    def look_for_entries(self, candidates: list[str], snaps: dict[str, PairSnapshot]):
+        r = self.cfg.risk
+        if self.paused:
+            return
+        if self.pf.realized_today() <= -r.daily_loss_limit_sol:
+            log.warning("daily loss limit hit (%.4f SOL) - no new entries",
+                        self.pf.realized_today())
+            if self.loss_limit_notified != date.today():
+                self.loss_limit_notified = date.today()
+                self.notify(f"🧊 Daily loss limit hit ({self.pf.realized_today():+.4f} SOL). "
+                            "No new entries until tomorrow.")
+            return
+        for token in candidates:
+            if len(self.pf.positions) >= r.max_open_positions:
+                return
+            if self.pf.cash_sol < r.position_size_sol:
+                log.info("not enough cash for a new position")
+                return
+            if token in self.pf.positions:
+                continue
+            if time.time() - self.pf.last_exit.get(token, 0) < r.cooldown_min * 60:
+                continue
+            snap = snaps.get(token)
+            if not snap:
+                continue
+            ok, why = entry_signal(snap, self.cfg.scan)
+            if not ok:
+                log.debug("skip %s: %s", snap.symbol, why)
+                continue
+            safe, sreason = self.safety.is_safe(token)
+            if not safe:
+                log.info("unsafe %s: %s", snap.symbol, sreason)
+                if self.cfg.telegram.notify_rejections:
+                    self.notify(f"🚫 Skipped {_dex_link(token, snap.symbol)}: {esc(sreason)}")
+                continue
+            fill = self.exec.buy(token, r.position_size_sol, snap.price_native)
+            if not fill.ok:
+                log.error("BUY %s failed: %s", snap.symbol, fill.error)
+                self.notify(f"⚠️ BUY {_dex_link(token, snap.symbol)} failed: {esc(fill.error)}")
+                continue
+            with self.lock:
+                self.pf.open(Position(
+                    token=token, symbol=snap.symbol, entry_price=fill.price,
+                    amount=fill.tokens, cost_sol=fill.sol, opened_at=time.time(),
+                    peak_price=fill.price, raw_amount=fill.raw_tokens),
+                    sig=fill.sig, reason=why)
+            log.info("BUY  %-10s %.4f SOL @ %.3e | %s | %s | %s",
+                     snap.symbol, fill.sol, fill.price, why, sreason, token)
+            self.notify(
+                f"🛒 <b>BUY {_dex_link(token, snap.symbol)}</b>  {fill.sol:.4f} SOL\n"
+                f"{esc(why)}\nRugCheck: {esc(sreason)}\n"
+                f"TP +{r.take_profit_pct:.0f}% | SL -{r.stop_loss_pct:.0f}% | "
+                f"cash left {self.pf.cash_sol:.4f} SOL" + self._sig_line(fill.sig))
+
+    @staticmethod
+    def _sig_line(sig: str) -> str:
+        if not sig or sig == "paper":
+            return ""
+        return f'\n<a href="https://solscan.io/tx/{esc(sig)}">tx</a>'

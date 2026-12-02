@@ -1,0 +1,156 @@
+"""Telegram alerts + remote control via the Bot API (no extra dependencies).
+
+Sending happens on a background thread so a slow Telegram API never delays
+trading. Commands are accepted ONLY from the configured chat id.
+"""
+from __future__ import annotations
+
+import html
+import logging
+import queue
+import threading
+import time
+from typing import Callable
+
+import requests
+
+log = logging.getLogger(__name__)
+API = "https://api.telegram.org/bot{token}/{method}"
+
+HELP = (
+    "<b>memebot commands</b>\n"
+    "/status - balance, PnL, open positions\n"
+    "/positions - open positions with live PnL\n"
+    "/trades - last 10 trades\n"
+    "/pause - stop opening new positions\n"
+    "/resume - allow new positions again\n"
+    "/closeall - sell every open position now\n"
+    "/help - this message"
+)
+
+
+def esc(s) -> str:
+    return html.escape(str(s))
+
+
+class Telegram:
+    def __init__(self, token: str, chat_id: str, session: requests.Session | None = None):
+        self.token = token
+        self.chat_id = str(chat_id)
+        self.s = session or requests.Session()
+        self.outbox: queue.Queue[str | None] = queue.Queue()
+        self.handlers: dict[str, Callable[[str], str | None]] = {}
+        self.offset = 0
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+
+    # ---- low level ----
+    def _call(self, method: str, http_timeout: float = 15, **params):
+        r = self.s.post(API.format(token=self.token, method=method),
+                        json=params, timeout=http_timeout)
+        data = r.json()
+        if not data.get("ok"):
+            raise RuntimeError(data.get("description", f"HTTP {r.status_code}"))
+        return data["result"]
+
+    def send_now(self, text: str):
+        for chunk in [text[i:i + 4000] for i in range(0, len(text), 4000)] or [""]:
+            self._call("sendMessage", chat_id=self.chat_id, text=chunk,
+                       parse_mode="HTML", disable_web_page_preview=True)
+
+    # ---- public ----
+    def send(self, text: str):
+        """Queue a message (non-blocking)."""
+        self.outbox.put(text)
+
+    def command(self, name: str):
+        def deco(fn):
+            self.handlers[name] = fn
+            return fn
+        return deco
+
+    def start(self):
+        try:
+            me = self._call("getMe")
+            log.info("telegram connected as @%s", me.get("username"))
+            # skip commands sent while the bot was offline
+            pending = self._call("getUpdates", offset=-1, timeout=0)
+            if pending:
+                self.offset = pending[-1]["update_id"] + 1
+        except Exception as e:
+            log.error("telegram disabled: %s", e)
+            return False
+        for target in (self._send_loop, self._poll_loop):
+            t = threading.Thread(target=target, daemon=True)
+            t.start()
+            self._threads.append(t)
+        return True
+
+    def stop(self, flush_timeout: float = 5):
+        self.outbox.put(None)
+        self._stop.set()
+        for t in self._threads[:1]:   # wait for the sender to flush
+            t.join(flush_timeout)
+
+    # ---- threads ----
+    def _send_loop(self):
+        while True:
+            msg = self.outbox.get()
+            if msg is None:
+                return
+            for attempt in range(3):
+                try:
+                    self.send_now(msg)
+                    break
+                except Exception as e:
+                    log.warning("telegram send failed (%s), retry %d", e, attempt + 1)
+                    time.sleep(2 * (attempt + 1))
+
+    def _poll_loop(self):
+        while not self._stop.is_set():
+            try:
+                updates = self._call("getUpdates", http_timeout=35, timeout=25,
+                                     offset=self.offset, allowed_updates=["message"])
+            except Exception as e:
+                log.debug("telegram poll error: %s", e)
+                time.sleep(5)
+                continue
+            for u in updates:
+                self.offset = u["update_id"] + 1
+                self.handle_update(u)
+
+    def handle_update(self, u: dict):
+        msg = u.get("message") or {}
+        if str((msg.get("chat") or {}).get("id")) != self.chat_id:
+            return  # ignore strangers
+        text = (msg.get("text") or "").strip()
+        if not text.startswith("/"):
+            return
+        cmd, _, arg = text[1:].partition(" ")
+        cmd = cmd.split("@")[0].lower()   # handle /status@MyBot
+        fn = self.handlers.get(cmd)
+        try:
+            reply = fn(arg) if fn else HELP
+        except Exception as e:
+            log.exception("command /%s failed", cmd)
+            reply = f"⚠️ /{esc(cmd)} failed: {esc(e)}"
+        if reply:
+            self.send(reply)
+
+
+def discover_chat_id(token: str) -> None:
+    """Print chat ids of anyone who messaged the bot (setup helper)."""
+    s = requests.Session()
+    r = s.get(API.format(token=token, method="getUpdates"), timeout=15).json()
+    if not r.get("ok"):
+        print("Telegram error:", r.get("description"))
+        return
+    chats = {}
+    for u in r["result"]:
+        c = (u.get("message") or {}).get("chat")
+        if c:
+            chats[c["id"]] = c.get("username") or c.get("title") or c.get("first_name")
+    if not chats:
+        print("No messages yet. Open your bot in Telegram, send it /start, then rerun.")
+    for cid, name in chats.items():
+        print(f"chat id {cid}  ({name})  ->  export MEMEBOT_TELEGRAM_CHAT_ID={cid}")
