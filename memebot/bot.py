@@ -37,6 +37,10 @@ class Bot:
         else:
             self.exec = PaperExecutor(ex)
             start = ex.paper_starting_sol
+        if ex.mode == "live":
+            # never mix simulated positions with real ones
+            sf = Path(ex.state_file)
+            ex.state_file = str(sf.with_name(sf.stem + "_live" + sf.suffix))
         self.pf = Portfolio.load(ex.state_file, start)
         if ex.mode == "live":
             self.pf.cash_sol = start  # wallet is the source of truth
@@ -169,8 +173,11 @@ class Bot:
         log.info("mode=%s cash=%.4f SOL open=%d", self.cfg.execution.mode,
                  self.pf.cash_sol, len(self.pf.positions))
         if self.tg and self.tg.start():
+            wallet = getattr(self.exec, "pubkey", None)
+            wline = (f"\nWallet: <code>{esc(wallet)}</code>" if wallet else "")
             self.notify(f"🚀 <b>memebot started</b> [{self.cfg.execution.mode.upper()}]\n"
-                        f"Cash {self.pf.cash_sol:.4f} SOL, {len(self.pf.positions)} open. /help")
+                        f"Cash {self.pf.cash_sol:.4f} SOL, {len(self.pf.positions)} open."
+                        f"{wline}\n/help")
         while self.running:
             t0 = time.time()
             try:
@@ -232,6 +239,13 @@ class Bot:
             if not sell:
                 continue
             fill = self.exec.sell(token, pos.amount, pos.raw_amount, price)
+            if not fill.ok and fill.error == "no token balance":
+                with self.lock:
+                    self.pf.positions.pop(token, None)
+                log.warning("%s not in wallet - removed from tracking", pos.symbol)
+                self.notify(f"🗑 {_dex_link(token, pos.symbol)} is not in your wallet, so the bot "
+                            "stopped tracking it. If you do hold it, sell it in Phantom.")
+                continue
             if not fill.ok:
                 log.error("SELL %s failed: %s", pos.symbol, fill.error)
                 self.notify(f"⚠️ SELL {_dex_link(token, pos.symbol)} failed: {esc(fill.error)}")

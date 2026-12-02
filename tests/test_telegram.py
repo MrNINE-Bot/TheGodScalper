@@ -110,3 +110,14 @@ def test_first_start_claims_owner(tmp_path):
     assert bot.tg.chat_id == "7" and len(fake.sent) == 1
     bot2 = Bot(cfg)                                 # persisted across restarts
     assert bot2.tg.chat_id == "7"
+
+
+def test_missing_tokens_dropped_once(tmp_path):
+    from memebot.executor import Fill
+    bot, fake = make_bot(tmp_path)
+    bot.pf.open(Position("T1", "GHOST", 1e-6, 1e5, 0.1, time.time() - 9999, 1e-6))
+    bot.exec.sell = lambda *a: Fill(False, error="no token balance")
+    bot.manage_positions({"T1": snap(price=1e-6)})
+    bot.manage_positions({"T1": snap(price=1e-6)})
+    assert not bot.pf.positions
+    assert sum("not in your wallet" in m["text"] for m in fake.sent) == 1
