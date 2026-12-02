@@ -54,3 +54,9 @@ def test_paper_roundtrip(tmp_path):
     pf.save(tmp_path / "s.json")
     pf2 = Portfolio.load(tmp_path / "s.json", 0)
     assert pf2.cash_sol == pf.cash_sol and pf2.stats()["closed"] == 1
+
+
+def test_allowed_dexes():
+    c = ScanConfig(allowed_dexes=["pumpfun", "pumpswap"])
+    assert entry_signal(snap(dex="pumpswap"), c)[0]
+    assert not entry_signal(snap(dex="raydium"), c)[0]

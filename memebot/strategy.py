@@ -11,6 +11,7 @@ from .dexscreener import PairSnapshot
 def entry_signal(p: PairSnapshot, c: ScanConfig) -> tuple[bool, str]:
     checks = [
         (p.quote_symbol in c.quote_tokens, f"quote {p.quote_symbol} not allowed"),
+        (not c.allowed_dexes or p.dex in c.allowed_dexes, f"dex {p.dex} not allowed"),
         (p.price_native > 0, "no price"),
         (p.liquidity_usd >= c.min_liquidity_usd, f"liq ${p.liquidity_usd:,.0f} too low"),
         (p.liquidity_usd <= c.max_liquidity_usd, "liq too high"),

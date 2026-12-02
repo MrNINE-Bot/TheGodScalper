@@ -22,6 +22,8 @@ class ScanConfig:
     max_price_change_h1: float = 300.0 # skip if already mooned too hard
     max_fdv_usd: float = 20_000_000
     quote_tokens: list[str] = field(default_factory=lambda: ["SOL"])
+    # e.g. ["pumpfun", "pumpswap"] = pump.fun coins only; empty = any DEX
+    allowed_dexes: list[str] = field(default_factory=list)
 
 
 @dataclass
