@@ -60,6 +60,18 @@ then follow the comments in `deploy/memebot.service`.
 
 Both restart the bot automatically if it crashes or the server reboots.
 
+## Run 24/7 on your own computer
+1. Install Python from https://python.org (Windows: tick **"Add Python to PATH"**).
+2. Download this repo (green **Code** button → **Download ZIP**, then unzip it).
+3. Start it:
+   - **Windows:** double-click `start_windows.bat`
+   - **Mac/Linux:** run `./start_mac_linux.sh` in a terminal
+4. Paste your BotFather token when asked (asked only the first time).
+5. Send `/start` to your bot in Telegram.
+
+Keep the computer awake. On Windows: Settings → System → Power → Sleep = **Never**.
+On a Mac: System Settings → Energy → **Prevent automatic sleeping**.
+
 ## Run on an Android phone (free, no server)
 1. Install **Termux** from F-Droid (the Play Store version is outdated).
 2. In Termux:

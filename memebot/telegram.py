@@ -52,8 +52,11 @@ class Telegram:
 
     # ---- low level ----
     def _call(self, method: str, http_timeout: float = 15, **params):
-        r = self.s.post(API.format(token=self.token, method=method),
-                        json=params, timeout=http_timeout)
+        try:
+            r = self.s.post(API.format(token=self.token, method=method),
+                            json=params, timeout=http_timeout)
+        except Exception as e:  # never leak the token into logs
+            raise RuntimeError(str(e).replace(self.token, "<token>")) from None
         data = r.json()
         if not data.get("ok"):
             raise RuntimeError(data.get("description", f"HTTP {r.status_code}"))

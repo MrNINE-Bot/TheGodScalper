@@ -3,3 +3,5 @@ state.json*
 __pycache__/
 .env
 data/
+telegram_token.txt
+telegram_owner.txt
