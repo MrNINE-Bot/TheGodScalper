@@ -32,14 +32,15 @@ STRICT = RunnerConfig(min_age_min=1.5, max_age_min=6, min_buyers=20, min_real_bu
                       max_avg_buy_sol=0.15, min_net_sol=0, min_net_share=0, allow_dev_sold=False)
 
 
-def make_coin(feed, now, buyers=25, dev_buy=0.1, snipe=0.0, dev_sells=False, size=0.05):
+def make_coin(feed, now, buyers=25, dev_buy=0.1, snipe=0.0, dev_sells=False, size=0.05,
+              start=2, gap=0.5):
     mint, curve, dev = pk(), pk(), pk()
     feed.handle_event(create(mint, curve, dev), now)
     feed.handle_event(trade(mint, dev, dev_buy), now)
     if snipe:
         feed.handle_event(trade(mint, pk(), snipe), now + 1)
     for i in range(buyers):
-        feed.handle_event(trade(mint, pk(), size), now + 30 + i)
+        feed.handle_event(trade(mint, pk(), size), now + start + i * gap)
     feed.handle_event(trade(mint, pk(), 0.02, buy=False), now + 60)
     if dev_sells:
         feed.handle_event(trade(mint, dev, 0.05, buy=False), now + 70)
@@ -147,12 +148,12 @@ def test_bot_buys_runner_in_paper(tmp_path, monkeypatch):
 def test_speed_concentration_and_smart_wallets(tmp_path):
     feed = ChainLaunches("https://api.mainnet-beta.solana.com", tmp_path / "smart.json")
     t0 = time.time() - 240
-    fast = make_coin(feed, t0 - 30, buyers=45, size=0.3)    # buyers arrive from second 30
+    fast = make_coin(feed, t0 - 30, buyers=45, size=0.3, start=30, gap=1)  # slow: from second 30
     c = feed.coins[fast]
     assert 30 <= c.speed10 <= 40 and c.top3_share < 0.2
     rn = RunnerConfig(max_speed10_sec=10)
     assert feed.check(c, rn)[1].startswith("10 buyers took")
-    rn = RunnerConfig(max_top3_share=0.05)
+    rn = RunnerConfig(max_speed10_sec=999, max_top3_share=0.05)
     assert "top 3" in feed.check(c, rn)[1]
     # smart wallets: early buyers of a coin that ran get credit when it's pruned
     early = sorted(c.early)[:3]

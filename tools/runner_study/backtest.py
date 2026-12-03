@@ -32,19 +32,22 @@ def load(paths, exclude=()):
     for v in devs.values(): v.sort()
     return data, bot_from, devs
 
-FEATS = ["buyers", "real", "devbuy", "devsold", "snipe", "devlaunch", "avgbuy", "net", "price", "netshare"]
+FEATS = ["buyers", "real", "devbuy", "devsold", "snipe", "devlaunch", "avgbuy", "net", "price", "netshare", "speed10", "top3"]
 
 def features(c, bot_from, devs):
     """Feature values at each grid time."""
     out = np.full((len(FEATS), len(GRID)), np.nan)
     dev = c["dev"][:10]
     buyers, nb, bsol, ssol, devbuy, devsold, snipe = set(), 0, 0.0, 0.0, 0.0, 0, 0.0
+    firsts, byw = [], {}
     i, tr = 0, c["tr"]
     for gi, g in enumerate(GRID):
         while i < len(tr) and tr[i][0] <= g:
             t, sol, buy, w, mc = tr[i]
             if buy:
-                nb += 1; bsol += sol; buyers.add(w)
+                nb += 1; bsol += sol
+                if w not in buyers and w != dev: firsts.append(t)
+                buyers.add(w); byw[w] = byw.get(w, 0) + sol
                 if w == dev: devbuy += sol
                 elif t * 60 <= 3: snipe += sol
             else:
@@ -56,7 +59,8 @@ def features(c, bot_from, devs):
         dl = devs[c["dev"]]
         nlaunch = bisect.bisect_right(dl, now) - bisect.bisect_left(dl, now - 3600)
         price = tr[i - 1][4] if i else 27.96
-        out[:, gi] = [len(buyers), real, devbuy, devsold, snipe, nlaunch, bsol / max(nb, 1), bsol - ssol, price, (bsol - ssol) / bsol if bsol else 0]
+        out[:, gi] = [len(buyers), real, devbuy, devsold, snipe, nlaunch, bsol / max(nb, 1), bsol - ssol, price, (bsol - ssol) / bsol if bsol else 0,
+                        firsts[9] * 60 if len(firsts) >= 10 else 999, sum(sorted(byw.values())[-3:]) / bsol if bsol else 1]
     return out
 
 def simulate(c, entry_min, tp, sl, trail, trailstart, hold):

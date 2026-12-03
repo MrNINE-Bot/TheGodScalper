@@ -67,7 +67,7 @@ The bot streams **every pump.fun launch and trade straight from the Solana chain
 (RPC `logsSubscribe`, free) and keeps live stats per coin: unique buyers, net SOL
 in, dev buy, snipers, launches by the same dev, bot wallets.
 
-**What runners had in common** (live study of ~2,100 launches, December 2026).
+**What runners had in common** (live study of ~4,400 launches over 3 sessions, December 2026).
 At 3 minutes old, the coins that went on to 2x+ and 100+ SOL market cap vs the rest:
 
 | at minute 3 | runners | everything else |
@@ -81,8 +81,23 @@ Coins with lots of wallets but ~0 net SOL are **fake volume** (bots buying and
 selling to each other); they never moved. Dev buy size, snipers and average
 buy size did **not** separate runners once net inflow was required.
 
+Two more clues held up in all three sessions (checked only on coins they weren't
+learned from; normally 0.5% of launches run):
+
+| clue | runners among those coins |
+|---|---|
+| 10 different buyers within 10 s of launch (real hype) | 3.3% |
+| top 3 wallets under 40% of all buying (broad demand, not 1-2 pumpers) | 1.5% |
+| both together (caught 16 of 20 runners) | **5.4%** |
+| a "smart wallet" (early in past runners) bought early | 4.3% |
+| copycat names (same name launched before) | 0.3% (worse than average) |
+
+The bot learns smart wallets by itself (`smart_wallets.json`); `/set rsmart 1`
+requires one, off by default until it has seen more runners.
+
 **Default rule:** 3-6 min old, ≥ 40 buyers, ≥ 8 SOL net buying, ≥ 10% of volume
-is net buying, bonding curve ≤ 70%, RugCheck OK.
+is net buying, 10 buyers within 10 s, top 3 wallets ≤ 40% of buying,
+bonding curve ≤ 70%, RugCheck OK.
 **Default exits:** TP +300%, SL -30%, trailing 20% after +60%, max 30 min.
 
 Backtest (fees + slippage included, ~5% per round trip):
@@ -93,11 +108,18 @@ Backtest (fees + slippage included, ~5% per round trip):
 | runner rule, study data | 17 | +36% | 47% |
 | runner rule, **fresh data** (2nd study) | 31 | **+10%** | 16% |
 | same, without the net-SOL filter | 55 | +2% | 9% |
+| **current rule** (with speed + top-3), session 1 / 2 / 3 | 16 / 32 / 52 | +31% / +19% / **-5%** | 26% overall |
+| same, all three sessions together | 100 | +9% | 26% |
+
+The third session was a choppy market: every rule lost ~5% per trade there
+(more stop-losses, fewer big winners), even though the clues still picked
+runners 10x better than chance. Picking runners ≠ always profiting.
 
 So expect **many small losses and a few big winners** (+100-300%). Small sample,
 one afternoon of data: market conditions change; treat it as an edge to test in
 paper mode first, not a promise. Tune with `/set` (`rbuyers`, `rnet`, `rnetshare`,
-`rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`, `ravgbuy`, `rreal`).
+`rspeed`, `rtop3`, `rsmart`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
+`ravgbuy`, `rreal`).
 Waits 10 min after start (to learn which wallets are bots) before buying.
 The public RPC drops the stream now and then (the bot reconnects); a free
 Helius/QuickNode RPC (`MEMEBOT_RPC_URL`) is steadier. Re-run the study with
