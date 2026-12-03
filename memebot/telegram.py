@@ -25,6 +25,7 @@ MENU = [  # shown in Telegram's "/" menu
     ("focus", "Choose which coins to trade"),
     ("degen", "🔥 Degen mode on/off"),
     ("runner", "🏃 Runner mode on/off"),
+    ("learn", "📚 Runner learning"),
     ("xtrend", "🐦 What's hot on X"),
     ("filters", "Show coin filters"),
     ("settings", "Show TP, SL, size and filters"),
@@ -46,6 +47,7 @@ HELP = (
     "/closeall - sell every open position now\n"    "/focus - choose which coins to trade (buttons)\n"
     "/degen on|off - 🔥 snipe new launches, quick flips\n"
     "/runner on|off - 🏃 buy launches that look like past runners\n"
+    "/learn - 📚 what runner mode learned (now | apply | auto on|off)\n"
     "/xtrend - 🐦 coins and words trending on X\n"
     "/filters - show coin filters\n"
     "/settings - show TP, SL, size and filters\n"

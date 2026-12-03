@@ -73,6 +73,9 @@ SETTINGS: dict[str, Setting] = {
     "ravgbuy":    Setting("runner", "max_avg_buy_sol", "Runner: max average buy", "SOL", 0.001, 100),
     "rnet":       Setting("runner", "min_net_sol", "Runner: min net SOL in", "SOL", -100, 1000),
     "rnetshare":  Setting("runner", "min_net_share", "Runner: min net/buy volume", "x", -1, 1),
+    "rdevsold":   Setting("runner", "allow_dev_sold", "Runner: allow dev sold (1=yes 0=no)", "", 0, 1, True),
+    "learnauto":  Setting("runner", "learn_auto", "Learning: auto-apply (1=yes 0=ask)", "", 0, 1, True),
+    "learnalways": Setting("runner", "learn_always", "Learning: also outside runner mode (1/0)", "", 0, 1, True),
 }
 # slippage is stored in basis points but shown/entered in %
 _BPS = {"slippage"}
@@ -161,7 +164,8 @@ GROUPS = [
                    "minbuys", "minratio", "min5m", "max1h", "minage", "maxage", "minprogress", "maxprogress"]),
     ("🐦 Social buzz (X + pump.fun calls)", ["xmode", "xminbuzz", "xfollowers", "xwindow"]),
     ("🏃 Runner mode", ["rminage", "rmaxage", "rbuyers", "rreal", "rdevbuy", "rsnipe",
-                        "rdevlaunch", "ravgbuy", "rnet", "rnetshare"]),
+                        "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rdevsold",
+                        "learnauto", "learnalways"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]
@@ -215,6 +219,7 @@ class SettingsStore:
         self.focus: str | None = None
         self.mode: str | None = None      # "degen" | "runner" | None
         self.pre_mode: dict = {}
+        self.runner_exits: dict = {}      # learned exits, used whenever runner mode is on
         self.base_pumpportal = cfg.scan.use_pumpportal
         self.base = {k: _get(cfg, k) for k in [*SETTINGS, "dex", "xmode"]}   # from config.toml
         self._load()
@@ -232,6 +237,7 @@ class SettingsStore:
         self.mode = data.pop("_mode", None) or ("degen" if data.pop("_degen", False) else None)
         self.pre_mode = data.pop("_pre_mode", None) or data.pop("_pre_degen", {}) or {}
         data.pop("_pre_degen", None)
+        self.runner_exits = data.pop("_runner_exits", {}) or {}
         if self.mode not in MODES:
             self.mode = None
         if self.mode == "degen":
@@ -251,6 +257,8 @@ class SettingsStore:
         if self.mode:
             data["_mode"] = self.mode
             data["_pre_mode"] = self.pre_mode
+        if self.runner_exits:
+            data["_runner_exits"] = self.runner_exits
         self.path.write_text(json.dumps(data, indent=2))
 
     # ---- changing values ----
@@ -300,9 +308,10 @@ class SettingsStore:
     def mode_on(self, name: str) -> str:
         if self.mode and self.mode != name:
             self.mode_off()
+        bundle = {**MODES[name], **(self.runner_exits if name == "runner" else {})}
         if not self.mode:
-            self.pre_mode = {k: _get(self.cfg, k) for k in MODES[name]}
-        for k, v in MODES[name].items():
+            self.pre_mode = {k: _get(self.cfg, k) for k in bundle}
+        for k, v in bundle.items():
             self._apply(k, v)
         self.mode, self.focus = name, None
         self.cfg.scan.use_pumpportal = name == "degen" or self.base_pumpportal
@@ -322,6 +331,23 @@ class SettingsStore:
         self.cfg.scan.use_pumpportal = self.base_pumpportal
         self._save()
         return f"🧊 <b>{old.capitalize()} mode OFF</b>. Your previous settings are back.\n\n" + self.show()
+
+    def apply_learned(self, values: dict) -> list[str]:
+        """Apply learner output: runner filters + exits (exits stick to runner mode)."""
+        changed = []
+        exits = {k: v for k, v in values.items() if k in RUNNER}
+        for k, v in values.items():
+            if k in exits and not self.runner:
+                continue                        # exits only take effect inside runner mode
+            old = _get(self.cfg, k)
+            self._apply(k, v)
+            if old != _get(self.cfg, k):
+                changed.append(k)
+        self.runner_exits.update(exits)
+        if self.mode == "runner":
+            self.pre_mode.update({k: self.pre_mode.get(k, _get(self.cfg, k)) for k in exits})
+        self._save()
+        return changed
 
     def degen_on(self) -> str:
         return self.mode_on("degen")
@@ -401,6 +427,7 @@ class SettingsStore:
         self.overrides.clear()
         self.focus = None
         self.mode, self.pre_mode = None, {}
+        self.runner_exits = {}
         self.cfg.scan.use_pumpportal = self.base_pumpportal
         if self.path.exists():
             self.path.unlink()

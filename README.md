@@ -103,6 +103,17 @@ The public RPC drops the stream now and then (the bot reconnects); a free
 Helius/QuickNode RPC (`MEMEBOT_RPC_URL`) is steadier. Re-run the study with
 `tools/runner_study/` (collect → `search.py`).
 
+**📚 It keeps learning** (`/learn`). While runner mode is on, the bot records
+every launch that reaches 20+ buyers: its stats every 15 s for 8 minutes and its
+price for the next 45 minutes (`runner_data/`, last 7 days kept, a few MB/day).
+Every 6 hours it replays those coins against ~35,000 rule combinations and many
+sell settings, learning on the **older 65%** and judging on the **newest 35%**
+it never saw. Only if a rule beats the current one on that unseen part does it
+message you with **✅ Apply**. `/learn auto on` applies such rules by itself;
+`/learn now` runs it immediately; `/learn always on` keeps recording outside
+runner mode. The live feed uses ~5 Mbps (~50 GB/day) while it runs; skip
+`always on` if your internet has a data cap.
+
 ### 🐦 What's viral on X (J7Tracker)
 Uses the [J7Tracker](https://docs.j7tracker.io) live X feed: posts from the
 accounts J7 tracks (plus your custom accounts), with any contract addresses in them.

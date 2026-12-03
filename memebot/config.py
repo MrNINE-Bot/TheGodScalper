@@ -58,6 +58,8 @@ class RunnerConfig:
     min_net_sol: float = 8.0         # buys minus sells: real money in (beats fake volume)
     min_net_share: float = 0.10      # net SOL / buy SOL: wash-trading bots keep this near 0
     allow_dev_sold: bool = True
+    learn_auto: bool = False         # apply better rules found by the learner automatically
+    learn_always: bool = False       # keep the chain feed + learning on outside runner mode
 
 
 @dataclass

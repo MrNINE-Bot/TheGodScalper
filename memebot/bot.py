@@ -17,11 +17,13 @@ from .strategy import entry_signal, exit_signal
 import dataclasses
 
 from .chainfeed import ChainLaunches
+from .learner import (EXIT_KEYS, RULE_KEYS, RunnerLearner, describe_exits, describe_rule,
+                      rule_from_cfg)
 from .pumpfun import PumpLaunches, read_curves
 from .pumpcalls import PumpCallouts, load_api_key
 from .xfeed import J7Feed, XBuzz
 from .sources import GeckoTerminal
-from .settings import PRESETS, SETTINGS, SettingsStore, focus_buttons
+from .settings import PRESETS, RUNNER, SETTINGS, SettingsStore, focus_buttons
 from .telegram import HELP, Telegram, esc
 
 log = logging.getLogger("memebot")
@@ -71,6 +73,9 @@ class Bot:
         self.xfeed = J7Feed(self.xbuzz, Path(ex.state_file).with_name("j7_refresh_token.txt"))
         self.calls = PumpCallouts(load_api_key(Path(ex.state_file).resolve().parent),
                                   cfg.scan.x_window_min)
+        self.learner = RunnerLearner(self.chain, Path(ex.state_file).resolve().parent)
+        self.learner.rule_source = self._current_rule
+        self.learner.on_suggestion = self._on_suggestion
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -99,6 +104,7 @@ class Bot:
         tg.command("focus")(self._cmd_focus)
         tg.command("degen")(self._cmd_degen)
         tg.command("runner")(self._cmd_runner)
+        tg.command("learn")(self._cmd_learn)
         tg.command("xtrend")(lambda _: self.xtrend_text())
         tg.command("filters")(lambda _: (self.settings.show_filters(), focus_buttons()))
         tg.command("set")(self._cmd_set)
@@ -223,6 +229,86 @@ class Bot:
                 "dumping, no snipers).",
                 [[("🏃 Turn ON", "/runner on"), ("🧊 Turn OFF", "/runner off")]])
 
+    # ---- learning ----
+    def _current_rule(self) -> tuple:
+        r = self.cfg.risk
+        ex = self.settings.runner_exits or {}
+        pick = lambda k, cur: ex.get(k, RUNNER[k] if not self.settings.runner else cur)
+        exits = (pick("tp", r.take_profit_pct), pick("sl", r.stop_loss_pct),
+                 pick("trail", r.trailing_stop_pct), pick("trailstart", r.trailing_activate_pct),
+                 pick("maxhold", r.max_hold_min))
+        return rule_from_cfg(self.cfg.runner), exits
+
+    def _apply_learned(self) -> str:
+        vals = self.learner.apply_values()
+        if not vals:
+            return "No suggestion to apply. /learn"
+        with self.lock:
+            changed = self.settings.apply_learned(vals)
+        self.learner.suggestion = None
+        log.warning("applied learned runner rule: %s", vals)
+        return ("✅ <b>Applied the learned rule.</b>\n"
+                f"Buy: {esc(describe_rule(tuple(vals[k] for k in RULE_KEYS)))}\n"
+                f"Sell: {esc(describe_exits(tuple(vals[k] for k in EXIT_KEYS)))}\n"
+                f"Changed: {', '.join(changed) or 'nothing'}")
+
+    def _on_suggestion(self, s: dict):
+        if self.cfg.runner.learn_auto:
+            self.notify(self.learner.last_report + "\n\n🤖 Auto mode: " + self._apply_learned())
+        elif self.tg:
+            self.tg.send(self.learner.last_report,
+                         [[("✅ Apply", "/learn apply"), ("Keep current", "/learn skip")]])
+
+    def _cmd_learn(self, arg: str):
+        a = arg.strip().lower()
+        if a == "apply":
+            return self._apply_learned()
+        if a == "skip":
+            self.learner.suggestion = None
+            return "OK, keeping the current runner rule."
+        if a in ("auto on", "auto off", "always on", "always off"):
+            key = "learnauto" if a.startswith("auto") else "learnalways"
+            with self.lock:
+                msg = self.settings.set(key, 1 if a.endswith("on") else 0)
+            self.wake.set()
+            return msg
+        if a == "now":
+            if self.learner.learning:
+                return "Already learning, results soon."
+            def job():
+                self.learner.learning = True
+                try:
+                    rule0, ex0 = self._current_rule()
+                    self.learner.learn(rule0, ex0)
+                    if self.learner.suggestion:
+                        self._on_suggestion(self.learner.suggestion)
+                    else:
+                        self.notify(self.learner.last_report)
+                except Exception as e:
+                    self.notify(f"⚠️ learning failed: {esc(e)}")
+                finally:
+                    self.learner.learning = False
+            threading.Thread(target=job, daemon=True).start()
+            return "📚 Learning from the recorded coins... (can take a minute)"
+        rn = self.cfg.runner
+        feed_on = self.settings.runner or rn.learn_always
+        lines = ["📚 <b>Runner learning</b>",
+                 self.learner.status() if feed_on else
+                 "⏸ Not recording: turn on /runner (or <code>/learn always on</code>).",
+                 f"Auto-apply: <b>{'ON' if rn.learn_auto else 'OFF (asks you)'}</b>",
+                 f"Current rule: {esc(describe_rule(rule_from_cfg(rn)))}"]
+        if self.learner.last_report:
+            lines += ["", self.learner.last_report]
+        lines += ["", "The bot records every launch with traction and its outcome, then every 6h "
+                  "re-tests rules on the newest data it did not learn from. "
+                  "Uses ~5 Mbps of internet while the feed is on."]
+        buttons = [[("🔁 Learn now", "/learn now")],
+                   [("🤖 Auto ON" if not rn.learn_auto else "🙋 Ask me first",
+                     "/learn auto on" if not rn.learn_auto else "/learn auto off")]]
+        if self.learner.suggestion:
+            buttons.insert(0, [("✅ Apply suggestion", "/learn apply")])
+        return "\n".join(lines), buttons
+
     def _cmd_resetsettings(self, _):
         with self.lock:
             n = self.settings.reset()
@@ -263,7 +349,8 @@ class Bot:
                 f"Trades closed: {s['closed']} | win rate {s['win_rate']:.0f}%",
                 f"Open: {s['open']}/{self.cfg.risk.max_open_positions}",
                 *([self.launches.stats()] if self.cfg.scan.use_pumpportal else []),
-                *([self.chain.stats()] if self.settings.runner else []),
+                *([self.chain.stats(), self.learner.status()]
+                  if self.settings.runner or self.cfg.runner.learn_always else []),
                 *([self.xfeed.status(), self.calls.status()]
                   if self.cfg.scan.x_mode != "off" else []),
                 f"Focus: {self.settings.focus_title()} | TP +{self.cfg.risk.take_profit_pct:g}% "
@@ -343,6 +430,7 @@ class Bot:
         self.xfeed.stop()
         self.calls.stop()
         self.chain.stop()
+        self.learner.stop()
 
     def _stop(self, *_):
         log.info("shutdown requested (open positions are kept and resumed next run)")
@@ -365,10 +453,12 @@ class Bot:
         else:
             self.launches.stop()
         runner = self.settings.runner
-        if runner:
+        if runner or self.cfg.runner.learn_always:
             self.chain.start()
+            self.learner.start()
         else:
             self.chain.stop()
+            self.learner.stop()
         if not self.close_all_requested and not runner:
             if self.cfg.scan.use_pumpportal:
                 launch_mints = self.launches.to_check()

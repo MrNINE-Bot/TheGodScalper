@@ -11,3 +11,4 @@ settings_override.json
 j7_refresh_token.txt
 *.tmp
 pumpfun_api_key.txt
+runner_data/
