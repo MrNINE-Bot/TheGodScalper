@@ -178,6 +178,9 @@ class ChainLaunches:
             return False, f"avg buy {c.avg_buy:.3f} SOL"
         if c.net_sol < rn.min_net_sol:
             return False, f"net {c.net_sol:+.2f} SOL"
+        share = c.net_sol / c.buy_sol if c.buy_sol else 0.0
+        if share < rn.min_net_share:
+            return False, f"fake volume? net is {share:.0%} of buys"
         return True, "🏃 runner pattern: " + self.summary(c)
 
     def matches(self, rn, now: float | None = None) -> list[tuple[CoinStats, str]]:

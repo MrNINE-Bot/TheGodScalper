@@ -27,14 +27,19 @@ def trade(mint, user, sol, buy=True):
             + bytes(user) + struct.pack("<qQQQQ", 0, 30 * 10**9, 10**15, 0, 0))
 
 
-def make_coin(feed, now, buyers=25, dev_buy=0.1, snipe=0.0, dev_sells=False):
+STRICT = RunnerConfig(min_age_min=1.5, max_age_min=6, min_buyers=20, min_real_buyers=5,
+                      max_dev_buy_sol=0.5, max_snipe_sol=0.5, max_dev_launches=2,
+                      max_avg_buy_sol=0.15, min_net_sol=0, min_net_share=0, allow_dev_sold=False)
+
+
+def make_coin(feed, now, buyers=25, dev_buy=0.1, snipe=0.0, dev_sells=False, size=0.05):
     mint, curve, dev = pk(), pk(), pk()
     feed.handle_event(create(mint, curve, dev), now)
     feed.handle_event(trade(mint, dev, dev_buy), now)
     if snipe:
         feed.handle_event(trade(mint, pk(), snipe), now + 1)
     for i in range(buyers):
-        feed.handle_event(trade(mint, pk(), 0.05), now + 30 + i)
+        feed.handle_event(trade(mint, pk(), size), now + 30 + i)
     feed.handle_event(trade(mint, pk(), 0.02, buy=False), now + 60)
     if dev_sells:
         feed.handle_event(trade(mint, dev, 0.05, buy=False), now + 70)
@@ -53,7 +58,7 @@ def test_decode_and_runner_rules():
     assert c.symbol == "RUN" and c.n_buys == 26 and c.n_sells == 1
     assert abs(c.dev_buy - 0.1) < 1e-9 and len(c.buyers) == 26
 
-    rn = RunnerConfig()
+    rn = STRICT
     hits = {m.mint: why for m, why in feed.matches(rn)}
     assert set(hits) == {good}
     assert "runner pattern" in hits[good]
@@ -84,6 +89,21 @@ def test_bots_and_serial_devs_do_not_count():
     assert feed.dev_launch_count(str(dev)) == 3
 
 
+def test_default_rule_needs_real_money():
+    feed = ChainLaunches("https://api.mainnet-beta.solana.com")
+    t0 = time.time() - 240
+    busy_but_fake = make_coin(feed, t0, buyers=60, size=0.05)   # lots of wallets, ~3 SOL
+    real = make_coin(feed, t0, buyers=30, size=0.4)             # 12 SOL net in
+    rn = RunnerConfig()
+    assert feed.check(feed.coins[busy_but_fake], rn)[1].startswith("net")
+    assert feed.check(feed.coins[real], rn)[0]
+    # wash trading: big buys matched by big sells -> tiny net share
+    wash = make_coin(feed, t0, buyers=30, size=0.4)
+    c = feed.coins[wash]
+    c.sell_sol += 11.5                       # net 0.6 of 12.1 SOL bought = 5%
+    assert not feed.check(c, RunnerConfig(min_net_sol=0))[0]
+
+
 def test_runner_mode_toggle_restores(tmp_path):
     cfg = Config()
     st = SettingsStore(cfg, tmp_path / "s.json")
@@ -110,6 +130,7 @@ def test_bot_buys_runner_in_paper(tmp_path, monkeypatch):
     monkeypatch.setattr(bot.chain, "start", lambda: None)
     bot.chain.live_since = time.time() - 3600
     assert "RUNNER MODE ON" in say(bot, fake, "/runner on")
+    bot.cfg.runner = STRICT
     good = make_coin(bot.chain, time.time() - 180)
     make_coin(bot.chain, time.time() - 180, dev_buy=5)          # must be skipped
     monkeypatch.setattr(botmod, "read_curves",

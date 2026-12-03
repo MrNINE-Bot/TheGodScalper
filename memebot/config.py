@@ -42,16 +42,17 @@ class ScanConfig:
 class RunnerConfig:
     """Runner mode: what pump.fun runners had in common in their first minutes
     (measured from live on-chain data, see README)."""
-    min_age_min: float = 1.5
-    max_age_min: float = 6
+    min_age_min: float = 3
+    max_age_min: float = 5
     min_buyers: int = 20             # unique wallets that bought
-    min_real_buyers: int = 5         # ... not counting the dev and bot wallets
-    max_dev_buy_sol: float = 0.5     # big dev buys = dev plans to dump
-    max_snipe_sol: float = 0.5       # SOL bought in the first 3 s (snipers / bundles)
-    max_dev_launches: int = 2        # launches by the same dev in the last hour
-    max_avg_buy_sol: float = 0.15    # many small buyers, not a few whales
-    min_net_sol: float = 0.0         # buys minus sells
-    allow_dev_sold: bool = False
+    min_real_buyers: int = 0         # ... not counting the dev and bot wallets
+    max_dev_buy_sol: float = 99      # big dev buys = dev plans to dump
+    max_snipe_sol: float = 99        # SOL bought in the first 3 s (snipers / bundles)
+    max_dev_launches: int = 99       # launches by the same dev in the last hour
+    max_avg_buy_sol: float = 99      # many small buyers, not a few whales
+    min_net_sol: float = 8.0         # buys minus sells: real money in (beats fake volume)
+    min_net_share: float = 0.10      # net SOL / buy SOL: wash-trading bots keep this near 0
+    allow_dev_sold: bool = True
 
 
 @dataclass
