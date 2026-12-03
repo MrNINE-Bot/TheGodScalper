@@ -77,6 +77,7 @@ class Bot:
                                   cfg.scan.x_window_min)
         self.learner = RunnerLearner(self.chain, Path(ex.state_file).resolve().parent)
         self.learner.rule_source = self._current_rule
+        self.learner.progress_source = lambda: self.cfg.scan.max_bonding_progress_pct
         self.learner.on_suggestion = self._on_suggestion
         self.tg = self._setup_telegram()
 

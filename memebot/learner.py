@@ -27,20 +27,20 @@ log = logging.getLogger(__name__)
 
 GRID = [1 + 0.25 * i for i in range(29)]          # 1.0 ... 8.0 minutes
 FEATS = ["buyers", "real", "devbuy", "devsold", "snipe", "devlaunch", "avgbuy", "net", "netshare",
-         "speed10", "top3", "smart"]
-FEAT_DEFAULTS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 1, 0]     # for records made by older versions
+         "speed10", "top3", "smart", "live60"]
+FEAT_DEFAULTS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 1, 0, 999]  # for records made by older versions
 TRACK_MIN = 45
 MIN_BUYERS_TO_KEEP = 20
 COST = 5.0                                         # % per round trip (fees + slippage)
 KEEP_DAYS = 7
 
 # rule = (minage, maxage, buyers, real, devbuy, devsold_ok, snipe, devlaunch, avgbuy, net,
-#         netshare, speed10, top3, smart)
+#         netshare, speed10, top3, smart, recent buyers in the last 60 s)
 RULE_KEYS = ["rminage", "rmaxage", "rbuyers", "rreal", "rdevbuy", "rdevsold", "rsnipe",
-             "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart"]
+             "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart", "rlive"]
 RULE_GRID = list(itertools.product(
     [1.5, 2, 3], [4, 6], [20, 40, 80], [0, 10], [0.5, 99], [0, 1], [99], [1, 99], [99],
-    [-99, 2, 4, 8, 15], [-99, 0.1, 0.25], [5, 10, 999], [0.3, 0.5, 1], [0, 1]))
+    [-99, 2, 4, 8, 15], [-99, 0.1, 0.25], [5, 10, 999], [0.3, 0.4, 1], [0, 1], [0, 2]))
 # exits = (tp, sl, trail, trailstart, maxhold)
 EXIT_KEYS = ["tp", "sl", "trail", "trailstart", "maxhold"]
 EXIT_GRID = list(itertools.product([100, 200, 300, 500], [20, 30, 40], [15, 20, 30], [30, 60, 100],
@@ -52,17 +52,26 @@ def std_mcap(net: float) -> float:
     return (30 + max(net, 0.0)) ** 2 / 32.19
 
 
+def net_at_progress(pct: float) -> float:
+    """Net SOL in when the standard bonding curve is pct% sold (70% ≈ 32 SOL)."""
+    sold = min(max(pct, 0), 99.9) / 100 * 793.1                 # million tokens sold
+    return 30 * 1073 / (1073 - sold) - 30
+
+
 def rule_from_cfg(rn) -> tuple:
     return (rn.min_age_min, rn.max_age_min, rn.min_buyers, rn.min_real_buyers, rn.max_dev_buy_sol,
             int(rn.allow_dev_sold), rn.max_snipe_sol, rn.max_dev_launches, rn.max_avg_buy_sol,
             rn.min_net_sol, rn.min_net_share, rn.max_speed10_sec, rn.max_top3_share,
-            rn.min_smart_wallets)
+            rn.min_smart_wallets, getattr(rn, "min_recent_buyers", 0))
 
 
 def describe_rule(rule: tuple) -> str:
     (minage, maxage, buyers, real, devbuy, devsold, snipe, devlaunch, avgbuy, net, share,
-     speed, top3, smart) = rule
+     speed, top3, smart, *rest) = rule
+    live = rest[0] if rest else 0
     parts = [f"{minage:g}-{maxage:g} min old", f"≥{buyers:g} buyers"]
+    if live > 0:
+        parts.append(f"≥{live:g} buyers in the last minute")
     if speed < 999:
         parts.append(f"10 buyers within {speed:g}s")
     if top3 < 1:
@@ -123,8 +132,9 @@ def simulate(path: list, entry_min: float, ex: tuple) -> float:
 class Dataset:
     """Recorded coins as a numpy array: coins x features x grid times (NaN = no data)."""
 
-    def __init__(self, recs: list[dict]):
+    def __init__(self, recs: list[dict], max_net: float = 1e9):
         import numpy as np
+        self.max_net = max_net                     # the bot skips coins past max bonding progress
         self.np = np
         self.recs = recs
         F = np.full((len(recs), len(FEATS), len(GRID)), np.nan)
@@ -140,12 +150,14 @@ class Dataset:
     def entries(self, rule: tuple):
         np, F = self.np, self.F
         (minage, maxage, buyers, real, devbuy, devsold, snipe, devlaunch, avgbuy, net, share,
-         speed, top3, smart) = rule
+         speed, top3, smart, *rest) = rule
+        live = rest[0] if rest else 0
         with np.errstate(invalid="ignore"):
             m = ((F[:, 0] >= buyers) & (F[:, 1] >= real) & (F[:, 2] <= devbuy)
                  & ((F[:, 3] == 0) | bool(devsold)) & (F[:, 4] <= snipe) & (F[:, 5] <= devlaunch)
                  & (F[:, 6] <= avgbuy) & (F[:, 7] >= net) & (F[:, 8] >= share)
-                 & (F[:, 9] <= speed) & (F[:, 10] <= top3) & (F[:, 11] >= smart))
+                 & (F[:, 9] <= speed) & (F[:, 10] <= top3) & (F[:, 11] >= smart)
+                 & (F[:, 12] >= live) & (F[:, 7] <= self.max_net))
         m &= ((self.times >= minage) & (self.times <= maxage))[None, :]
         hit = m.any(1)
         return np.nonzero(hit)[0], m.argmax(1)[hit]
@@ -198,6 +210,7 @@ def search(train: "Dataset", rule0: tuple, ex0: tuple, min_trades: int = 10) -> 
 class RunnerLearner:
     def __init__(self, chain, folder: str | Path, every_hours: float = 6, min_coins: int = 300):
         self.chain = chain
+        self.progress_source = None            # () -> max bonding progress % the bot buys at
         self.dir = Path(folder) / "runner_data"
         self.every = every_hours * 3600
         self.min_coins = min_coins
@@ -220,7 +233,7 @@ class RunnerLearner:
         return [len(c.buyers), ch.real_buyers(c), round(c.dev_buy, 4), int(c.dev_sold),
                 round(c.snipe_sol, 4), ch.dev_launch_count(c.dev), round(c.avg_buy, 4),
                 round(c.net_sol, 4), round(share, 4), round(c.speed10, 1), round(c.top3_share, 3),
-                ch.smart.count(c.early - {c.dev})]
+                ch.smart.count(c.early - {c.dev}), c.buyers_last(60)]
 
     def observe(self, now: float | None = None):
         """Sample every tracked coin. Call every few seconds."""
@@ -287,17 +300,20 @@ class RunnerLearner:
         return recs
 
     # ---- learning ----
-    def learn(self, rule0: tuple, ex0: tuple) -> str:
+    def learn(self, rule0: tuple, ex0: tuple, max_progress: float | None = None) -> str:
         recs = self.load()
         if len(recs) < self.min_coins:
             self.last_report = (f"📚 Collecting data: {len(recs)}/{self.min_coins} coins recorded "
                                 "(need more before learning).")
             return self.last_report
         cut = int(len(recs) * 0.65)
-        train, test = Dataset(recs[:cut]), Dataset(recs[cut:])
+        if max_progress is None:
+            max_progress = self.progress_source() if self.progress_source else 100
+        cap = net_at_progress(max_progress) if max_progress < 100 else 1e9
+        train, test = Dataset(recs[:cut], cap), Dataset(recs[cut:], cap)
         rule, ex = search(train, rule0, ex0)
         old_t, new_t = test.backtest(rule0, ex0), test.backtest(rule, ex)
-        old_all = Dataset(recs).backtest(rule0, ex0)
+        old_all = Dataset(recs, cap).backtest(rule0, ex0)
         hours = (recs[-1]["created"] - recs[0]["created"]) / 3600
         lines = [f"📚 <b>Runner learning</b> ({len(recs)} coins, {hours:.0f}h of data)",
                  f"Current rule on all data: {old_all}",

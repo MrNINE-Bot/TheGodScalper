@@ -108,17 +108,22 @@ Backtest (fees + slippage included, ~5% per round trip):
 | runner rule, study data | 17 | +36% | 47% |
 | runner rule, **fresh data** (2nd study) | 31 | **+10%** | 16% |
 | same, without the net-SOL filter | 55 | +2% | 9% |
-| **current rule** (with speed + top-3), session 1 / 2 / 3 | 16 / 32 / 52 | +31% / +19% / **-5%** | 26% overall |
-| same, all three sessions together | 100 | +9% | 26% |
+| **current rule** (with speed + top-3 + the bot's 70% curve cap), session 1 / 2 / 3 | 9 / 19 / 30 | +55% / +25% / **-2%** | 34% overall |
+| same, all three sessions together | 58 | +16% | 34% |
+| + ≥ 2 buyers in the last minute (`/set rlive 2`) | 41 | +27% | 46% |
 
-The third session was a choppy market: every rule lost ~5% per trade there
-(more stop-losses, fewer big winners), even though the clues still picked
-runners 10x better than chance. Picking runners ≠ always profiting.
+The third session was a choppy market: roughly break-even there (more
+stop-losses, fewer big winners), even though the clues still picked runners
+10x better than chance. Picking runners ≠ always profiting. Without the 70%
+curve cap results are much worse: coins that already ran most of the way by
+minute 3 are late entries. "Still being bought in the last minute" helped in
+all three sessions but was found on this same data, so it stays **off** until
+a fresh session confirms it (the learner can switch it on).
 
 So expect **many small losses and a few big winners** (+100-300%). Small sample,
 one afternoon of data: market conditions change; treat it as an edge to test in
 paper mode first, not a promise. Tune with `/set` (`rbuyers`, `rnet`, `rnetshare`,
-`rspeed`, `rtop3`, `rsmart`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
+`rspeed`, `rtop3`, `rsmart`, `rlive`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
 `ravgbuy`, `rreal`).
 Waits 10 min after start (to learn which wallets are bots) before buying.
 The public RPC drops the stream now and then (the bot reconnects); a free

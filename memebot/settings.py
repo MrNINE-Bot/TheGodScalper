@@ -75,6 +75,7 @@ SETTINGS: dict[str, Setting] = {
     "rnetshare":  Setting("runner", "min_net_share", "Runner: min net/buy volume", "x", -1, 1),
     "rspeed":     Setting("runner", "max_speed10_sec", "Runner: 10 buyers within", "s", 1, 999),
     "rtop3":      Setting("runner", "max_top3_share", "Runner: max top-3 wallets' share", "x", 0.01, 1),
+    "rlive":      Setting("runner", "min_recent_buyers", "Runner: buyers in the last minute", "", 0, 1000),
     "rsmart":     Setting("runner", "min_smart_wallets", "Runner: min smart wallets early", "", 0, 100, True),
     "rdevsold":   Setting("runner", "allow_dev_sold", "Runner: allow dev sold (1=yes 0=no)", "", 0, 1, True),
     "learnauto":  Setting("runner", "learn_auto", "Learning: auto-apply (1=yes 0=ask)", "", 0, 1, True),
@@ -376,6 +377,8 @@ class SettingsStore:
                if rn.max_top3_share < 1 else "")
             + (f"• ≥ {rn.min_smart_wallets} smart wallet(s) bought early\n"
                if rn.min_smart_wallets else "")
+            + (f"• ≥ {rn.min_recent_buyers} different buyers in the last minute (still alive)\n"
+               if rn.min_recent_buyers else "")
             + (f"• dev bought ≤ {rn.max_dev_buy_sol:g} SOL\n" if rn.max_dev_buy_sol < 99 else "")
             + ("• dev has not sold\n" if not rn.allow_dev_sold else "")
             + (f"• ≤ {rn.max_dev_launches} launches by this dev in the last hour\n"

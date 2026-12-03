@@ -61,6 +61,7 @@ class RunnerConfig:
     max_speed10_sec: float = 10      # seconds until 10 different wallets bought (runners: ~3 s)
     max_top3_share: float = 0.4      # top 3 wallets' share of all buying (runners: ~15%)
     min_smart_wallets: int = 0       # early buyers that bought early into past runners
+    min_recent_buyers: int = 0       # different wallets buying in the last 60 s (still alive)
     learn_auto: bool = False         # apply better rules found by the learner automatically
     learn_always: bool = False       # keep the chain feed + learning on outside runner mode
 

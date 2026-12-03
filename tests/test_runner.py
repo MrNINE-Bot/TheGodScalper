@@ -173,3 +173,17 @@ def test_speed_concentration_and_smart_wallets(tmp_path):
     assert again.check(c2, RunnerConfig(min_smart_wallets=1))[0]
     assert not again.check(c2, RunnerConfig(min_smart_wallets=2))[0]
     assert "smart wallet" in again.summary(c2)
+
+
+def test_recent_buyers_filter():
+    from solders.pubkey import Pubkey
+    feed = ChainLaunches("https://api.mainnet-beta.solana.com")
+    now = time.time()
+    m = make_coin(feed, now - 200, buyers=45, size=0.3)     # all buying happened in the first 25 s
+    c = feed.coins[m]
+    assert feed.check(c, RunnerConfig())[0]
+    ok, why = feed.check(c, RunnerConfig(min_recent_buyers=2))
+    assert not ok and why == "only 0 buyers in the last minute"
+    for _ in range(3):
+        feed.handle_event(trade(Pubkey.from_string(m), pk(), 0.2), time.time())
+    assert feed.check(c, RunnerConfig(min_recent_buyers=2))[0]

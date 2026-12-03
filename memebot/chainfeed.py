@@ -261,6 +261,9 @@ class ChainLaunches:
             return False, "dev sold"
         if c.snipe_sol > rn.max_snipe_sol:
             return False, f"snipers {c.snipe_sol:.2f} SOL"
+        recent = c.buyers_last(60, now)
+        if recent < getattr(rn, "min_recent_buyers", 0):
+            return False, f"only {recent} buyers in the last minute"
         if c.speed10 > rn.max_speed10_sec:
             return False, ("never got 10 buyers" if c.speed10 >= 999
                            else f"10 buyers took {c.speed10:.0f}s")

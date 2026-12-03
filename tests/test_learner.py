@@ -86,8 +86,21 @@ def test_learn_command(tmp_path):
     bot, fake = make_bot(tmp_path)
     assert "Not recording" in say(bot, fake, "/learn")
     assert "No suggestion" in say(bot, fake, "/learn apply")
-    bot.learner.suggestion = {"rule": (2, 8, 60, 0, 99, 1, 99, 99, 99, 4, 0.1, 10, 0.3, 0),
+    bot.learner.suggestion = {"rule": (2, 8, 60, 0, 99, 1, 99, 99, 99, 4, 0.1, 10, 0.3, 0, 2),
                               "exits": (200, 30, 20, 60, 30)}
     txt = say(bot, fake, "/learn apply")
     assert "Applied" in txt and bot.cfg.runner.min_buyers == 60
     assert "→ <b>1</b>" in say(bot, fake, "/learn auto on") and bot.cfg.runner.learn_auto
+
+
+def test_curve_cap_and_recent_buyers():
+    from memebot.learner import net_at_progress
+    assert 30 < net_at_progress(70) < 34 and 80 < net_at_progress(100) < 90   # ~85 SOL fills the curve
+    recs = [rec(10, [60]), rec(40, [80])]              # 2nd coin is already ~80% up the curve
+    rule = rule_from_cfg(RunnerConfig(max_speed10_sec=999, max_top3_share=1))
+    assert list(Dataset(recs).entries(rule)[0]) == [0, 1]
+    assert list(Dataset(recs, net_at_progress(70)).entries(rule)[0]) == [0]
+    # old records have no "buyers in the last minute": they pass; new ones are filtered
+    recs[0]["snaps"] = {k: v + [999, 1, 0, 1] for k, v in recs[0]["snaps"].items()}
+    live = rule_from_cfg(RunnerConfig(max_speed10_sec=999, max_top3_share=1, min_recent_buyers=2))
+    assert list(Dataset(recs).entries(live)[0]) == [1]
