@@ -73,6 +73,9 @@ SETTINGS: dict[str, Setting] = {
     "ravgbuy":    Setting("runner", "max_avg_buy_sol", "Runner: max average buy", "SOL", 0.001, 100),
     "rnet":       Setting("runner", "min_net_sol", "Runner: min net SOL in", "SOL", -100, 1000),
     "rnetshare":  Setting("runner", "min_net_share", "Runner: min net/buy volume", "x", -1, 1),
+    "rspeed":     Setting("runner", "max_speed10_sec", "Runner: 10 buyers within", "s", 1, 999),
+    "rtop3":      Setting("runner", "max_top3_share", "Runner: max top-3 wallets' share", "x", 0.01, 1),
+    "rsmart":     Setting("runner", "min_smart_wallets", "Runner: min smart wallets early", "", 0, 100, True),
     "rdevsold":   Setting("runner", "allow_dev_sold", "Runner: allow dev sold (1=yes 0=no)", "", 0, 1, True),
     "learnauto":  Setting("runner", "learn_auto", "Learning: auto-apply (1=yes 0=ask)", "", 0, 1, True),
     "learnalways": Setting("runner", "learn_always", "Learning: also outside runner mode (1/0)", "", 0, 1, True),
@@ -164,7 +167,8 @@ GROUPS = [
                    "minbuys", "minratio", "min5m", "max1h", "minage", "maxage", "minprogress", "maxprogress"]),
     ("🐦 Social buzz (X + pump.fun calls)", ["xmode", "xminbuzz", "xfollowers", "xwindow"]),
     ("🏃 Runner mode", ["rminage", "rmaxage", "rbuyers", "rreal", "rdevbuy", "rsnipe",
-                        "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rdevsold",
+                        "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart",
+                        "rdevsold",
                         "learnauto", "learnalways"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
@@ -366,6 +370,12 @@ class SettingsStore:
             f"{f', ≥ {rn.min_real_buyers} of them real (not bots/dev)' if rn.min_real_buyers else ''}\n"
             f"• ≥ {rn.min_net_sol:g} SOL net buying (buys minus sells), ≥ "
             f"{rn.min_net_share:.0%} of volume is real money (skips fake-volume bots)\n"
+            + (f"• 10 different buyers within {rn.max_speed10_sec:g} s of launch (hype)\n"
+               if rn.max_speed10_sec < 999 else "")
+            + (f"• top 3 wallets ≤ {rn.max_top3_share:.0%} of all buying (broad demand)\n"
+               if rn.max_top3_share < 1 else "")
+            + (f"• ≥ {rn.min_smart_wallets} smart wallet(s) bought early\n"
+               if rn.min_smart_wallets else "")
             + (f"• dev bought ≤ {rn.max_dev_buy_sol:g} SOL\n" if rn.max_dev_buy_sol < 99 else "")
             + ("• dev has not sold\n" if not rn.allow_dev_sold else "")
             + (f"• ≤ {rn.max_dev_launches} launches by this dev in the last hour\n"

@@ -12,3 +12,4 @@ j7_refresh_token.txt
 *.tmp
 pumpfun_api_key.txt
 runner_data/
+smart_wallets.json*

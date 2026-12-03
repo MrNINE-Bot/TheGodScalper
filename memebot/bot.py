@@ -40,7 +40,9 @@ class Bot:
         self.gecko = (GeckoTerminal() if cfg.scan.use_geckoterminal
                       and cfg.scan.chain == "solana" else None)
         self.launches = PumpLaunches()
-        self.chain = ChainLaunches(cfg.execution.rpc_url)
+        self.chain = ChainLaunches(
+            cfg.execution.rpc_url,
+            Path(cfg.execution.state_file).resolve().with_name("smart_wallets.json"))
         self.xbuzz = XBuzz(cfg.scan.x_window_min, cfg.scan.x_min_followers)
         self.safety = SafetyChecker(cfg.safety)
         ex = cfg.execution

@@ -86,7 +86,7 @@ def test_learn_command(tmp_path):
     bot, fake = make_bot(tmp_path)
     assert "Not recording" in say(bot, fake, "/learn")
     assert "No suggestion" in say(bot, fake, "/learn apply")
-    bot.learner.suggestion = {"rule": (2, 8, 60, 0, 99, 1, 99, 99, 99, 4, 0.1),
+    bot.learner.suggestion = {"rule": (2, 8, 60, 0, 99, 1, 99, 99, 99, 4, 0.1, 10, 0.3, 0),
                               "exits": (200, 30, 20, 60, 30)}
     txt = say(bot, fake, "/learn apply")
     assert "Applied" in txt and bot.cfg.runner.min_buyers == 60

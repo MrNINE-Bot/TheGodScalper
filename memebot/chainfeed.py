@@ -28,6 +28,64 @@ SNIPE_SEC = 3          # buys in the first 3 seconds = snipers / dev bundle
 BOT_COINS = 15         # a wallet trading 15+ different new coins in an hour is a bot
 KEEP_SEC = 3600
 WARMUP_SEC = 600       # need some history before bot wallets / serial devs can be spotted
+EARLY_SEC = 120        # "early buyer" = bought in the first 2 minutes
+
+
+def std_mcap(net: float) -> float:
+    """Market cap in SOL on the standard pump.fun curve after `net` SOL went in."""
+    return (30 + max(net, 0.0)) ** 2 / 32.19
+
+
+class SmartWallets:
+    """Wallets that keep buying early into coins that later run.
+
+    Learned live: when a coin is an hour old, every early buyer gets a "try",
+    and a "hit" if the coin ran (2x+ after minute 2 and 80+ SOL market cap).
+    Smart = at least one hit and a hit rate of 25%+. Saved to disk.
+    """
+
+    def __init__(self, path=None, min_hits: int = 1, min_rate: float = 0.25):
+        self.path = path
+        self.min_hits, self.min_rate = min_hits, min_rate
+        self.hits: dict[str, int] = {}
+        self.tries: dict[str, int] = {}
+        self._saved = time.time()
+        if path:
+            try:
+                d = json.loads(open(path).read())
+                self.hits, self.tries = d.get("hits", {}), d.get("tries", {})
+            except (OSError, ValueError):
+                pass
+
+    def is_smart(self, w: str) -> bool:
+        h = self.hits.get(w, 0)
+        return h >= self.min_hits and h / max(self.tries.get(w, 1), 1) >= self.min_rate
+
+    def count(self, wallets) -> int:
+        return sum(1 for w in wallets if self.is_smart(w))
+
+    def credit(self, wallets, ran: bool):
+        for w in wallets:
+            self.tries[w] = self.tries.get(w, 0) + 1
+            if ran:
+                self.hits[w] = self.hits.get(w, 0) + 1
+        if len(self.tries) > 300_000:            # forget one-off wallets
+            self.tries = {w: n for w, n in self.tries.items() if n > 1 or w in self.hits}
+        if self.path and time.time() - self._saved > 600:
+            self.save()
+
+    def save(self):
+        if not self.path:
+            return
+        self._saved = time.time()
+        tmp = str(self.path) + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"hits": self.hits, "tries": self.tries}, f)
+        import os
+        os.replace(tmp, self.path)
+
+    def known(self) -> int:
+        return sum(1 for w in self.hits if self.is_smart(w))
 
 
 def _pk(b: bytes) -> str:
@@ -62,6 +120,27 @@ class CoinStats:
     buyers: set = field(default_factory=set)
     sellers: set = field(default_factory=set)
     recent_buys: deque = field(default_factory=lambda: deque(maxlen=400))  # (time, wallet)
+    first_buys: list = field(default_factory=list)   # times of the first 10 new buyers
+    buy_by: dict = field(default_factory=dict)       # wallet -> SOL bought
+    early: set = field(default_factory=set)          # non-dev buyers in the first 2 min
+    net_early: float = 0.0                           # net SOL at minute 2
+    max_net_after: float = 0.0                       # highest net SOL after minute 2
+
+    @property
+    def speed10(self) -> float:
+        """Seconds until 10 different wallets (not the dev) had bought; 999 = not yet."""
+        return self.first_buys[9] - self.created if len(self.first_buys) >= 10 else 999.0
+
+    @property
+    def top3_share(self) -> float:
+        """Share of all buying done by the 3 biggest buyers (1.0 = a few wallets do it all)."""
+        if not self.buy_sol:
+            return 1.0
+        return sum(sorted(self.buy_by.values())[-3:]) / self.buy_sol
+
+    @property
+    def ran(self) -> bool:
+        return std_mcap(self.max_net_after) >= max(2 * std_mcap(self.net_early), 80)
 
     @property
     def age_min(self) -> float:
@@ -81,8 +160,9 @@ class CoinStats:
 
 
 class ChainLaunches:
-    def __init__(self, rpc_url: str):
+    def __init__(self, rpc_url: str, smart_path=None):
         self.url = ws_url(rpc_url)
+        self.smart = SmartWallets(smart_path)
         self.coins: dict[str, CoinStats] = {}
         self.dev_launches: deque = deque()          # (time, dev)
         self.wallet_coins: dict[str, set] = {}
@@ -124,7 +204,13 @@ class ChainLaunches:
                 if is_buy:
                     c.n_buys += 1
                     c.buy_sol += sol
+                    if user not in c.buyers and user != c.dev:
+                        if len(c.first_buys) < 10:
+                            c.first_buys.append(now)
+                        if now - c.created <= EARLY_SEC:
+                            c.early.add(user)
                     c.buyers.add(user)
+                    c.buy_by[user] = c.buy_by.get(user, 0.0) + sol
                     c.recent_buys.append((now, user))
                     if user == c.dev:
                         c.dev_buy += sol
@@ -136,6 +222,10 @@ class ChainLaunches:
                     c.sellers.add(user)
                     if user == c.dev:
                         c.dev_sold = True
+                if now - c.created <= EARLY_SEC:
+                    c.net_early = c.net_sol
+                else:
+                    c.max_net_after = max(c.max_net_after, c.net_sol)
 
     def handle_logs(self, logs: list[str], now: float | None = None):
         for line in logs:
@@ -171,6 +261,14 @@ class ChainLaunches:
             return False, "dev sold"
         if c.snipe_sol > rn.max_snipe_sol:
             return False, f"snipers {c.snipe_sol:.2f} SOL"
+        if c.speed10 > rn.max_speed10_sec:
+            return False, ("never got 10 buyers" if c.speed10 >= 999
+                           else f"10 buyers took {c.speed10:.0f}s")
+        if c.top3_share > rn.max_top3_share:
+            return False, f"top 3 wallets did {c.top3_share:.0%} of buying"
+        smart = self.smart.count(c.early - {c.dev})
+        if smart < rn.min_smart_wallets:
+            return False, f"{smart} smart wallets"
         n = self.dev_launch_count(c.dev)
         if n > rn.max_dev_launches:
             return False, f"dev launched {n} coins"
@@ -195,7 +293,11 @@ class ChainLaunches:
         return out
 
     def summary(self, c: CoinStats) -> str:
-        return (f"{len(c.buyers)} buyers ({self.real_buyers(c)} real) | "
+        smart = self.smart.count(c.early - {c.dev})
+        speed = f"{c.speed10:.0f}s" if c.speed10 < 999 else "-"
+        return (f"{len(c.buyers)} buyers ({self.real_buyers(c)} real) | 10 buyers in {speed} | "
+                f"top3 {c.top3_share:.0%} | "
+                + (f"🧠 {smart} smart wallet{'s' if smart != 1 else ''} early | " if smart else "") +
                 f"{c.n_buys} buys / {c.n_sells} sells | dev buy {c.dev_buy:.2f} SOL"
                 f"{' (dev sold)' if c.dev_sold else ''} | snipers {c.snipe_sol:.2f} SOL | "
                 f"avg buy {c.avg_buy:.3f} SOL | net {c.net_sol:+.2f} SOL")
@@ -204,7 +306,9 @@ class ChainLaunches:
         now = now or time.time()
         with self.lock:
             for m in [m for m, c in self.coins.items() if now - c.created > KEEP_SEC]:
-                del self.coins[m]
+                c = self.coins.pop(m)
+                early = {w for w in c.early if w != c.dev and not self.is_bot(w)}
+                self.smart.credit(early, c.ran)
             while self.dev_launches and now - self.dev_launches[0][0] > KEEP_SEC:
                 self.dev_launches.popleft()
             if now - self._wallet_prune_at > KEEP_SEC:   # forget hour-old wallet history
@@ -267,6 +371,7 @@ class ChainLaunches:
     def stop(self):
         self._stop.set()
         self.live_since = None
+        self.smart.save()
 
     def warming_up(self) -> bool:
         return self.live_since is None or time.time() - self.live_since < WARMUP_SEC
@@ -278,4 +383,5 @@ class ChainLaunches:
         if self.connected and self.warming_up():
             left = WARMUP_SEC - (time.time() - (self.live_since or time.time()))
             warm = f" | warming up, buys start in {left / 60:.0f} min"
-        return f"{dot} chain feed | tracking {len(self.coins)} coins | seen {self.seen}{warm}{err}"
+        return (f"{dot} chain feed | tracking {len(self.coins)} coins | seen {self.seen} | "
+                f"🧠 {self.smart.known()} smart wallets{warm}{err}")

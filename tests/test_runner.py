@@ -142,3 +142,33 @@ def test_bot_buys_runner_in_paper(tmp_path, monkeypatch):
     bot.look_for_runners()                                         # no double buy
     assert len(bot.pf.positions) == 1
     assert "OFF" in say(bot, fake, "/runner off")
+
+
+def test_speed_concentration_and_smart_wallets(tmp_path):
+    feed = ChainLaunches("https://api.mainnet-beta.solana.com", tmp_path / "smart.json")
+    t0 = time.time() - 240
+    fast = make_coin(feed, t0 - 30, buyers=45, size=0.3)    # buyers arrive from second 30
+    c = feed.coins[fast]
+    assert 30 <= c.speed10 <= 40 and c.top3_share < 0.2
+    rn = RunnerConfig(max_speed10_sec=10)
+    assert feed.check(c, rn)[1].startswith("10 buyers took")
+    rn = RunnerConfig(max_top3_share=0.05)
+    assert "top 3" in feed.check(c, rn)[1]
+    # smart wallets: early buyers of a coin that ran get credit when it's pruned
+    early = sorted(c.early)[:3]
+    c.max_net_after = 80                                    # it ran
+    c.created -= 4000                                       # an hour later...
+    feed.prune()
+    assert fast not in feed.coins and all(feed.smart.is_smart(w) for w in early)
+    feed.smart.save()
+    again = ChainLaunches("https://api.mainnet-beta.solana.com", tmp_path / "smart.json")
+    assert again.smart.known() >= 3
+    # a new coin where a smart wallet buys early
+    from solders.pubkey import Pubkey
+    m2 = make_coin(again, time.time() - 200, buyers=45, size=0.3)
+    c2 = again.coins[m2]
+    c2.early.add(early[0])
+    assert again.smart.count(c2.early) == 1
+    assert again.check(c2, RunnerConfig(min_smart_wallets=1))[0]
+    assert not again.check(c2, RunnerConfig(min_smart_wallets=2))[0]
+    assert "smart wallet" in again.summary(c2)
