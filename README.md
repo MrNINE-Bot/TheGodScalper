@@ -68,7 +68,7 @@ The bot streams **every pump.fun launch and trade straight from the Solana chain
 in, dev buy, snipers, launches by the same dev, bot wallets.
 
 **What runners had in common** (live study of ~2,100 launches, December 2026).
-At 3 minutes old, the coins that went on to 2x+ (to $15k+ mcap) vs the rest:
+At 3 minutes old, the coins that went on to 2x+ and 100+ SOL market cap vs the rest:
 
 | at minute 3 | runners | everything else |
 |---|---|---|
