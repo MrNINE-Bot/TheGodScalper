@@ -34,6 +34,7 @@ SETTINGS: dict[str, Setting] = {
     "trail":      Setting("risk", "trailing_stop_pct", "Trailing stop (drop from peak)", "%", 1, 95),
     "trailstart": Setting("risk", "trailing_activate_pct", "Trailing starts after gain", "%", 0, 10_000),
     "maxhold":    Setting("risk", "max_hold_min", "Max hold time", "min", 1, 10_080),
+    "exitprogress": Setting("risk", "exit_bonding_progress_pct", "Sell at bonding curve", "%", 1, 100),
     # sizing / risk
     "size":       Setting("risk", "position_size_sol", "Buy size", "SOL", 0.001, 5),
     "maxopen":    Setting("risk", "max_open_positions", "Max open positions", "", 1, 20, True),
@@ -45,6 +46,9 @@ SETTINGS: dict[str, Setting] = {
     "minliq":     Setting("scan", "min_liquidity_usd", "Min liquidity", "$", 0, 1e9),
     "maxliq":     Setting("scan", "max_liquidity_usd", "Max liquidity", "$", 1, 1e10),
     "minvol":     Setting("scan", "min_volume_h1_usd", "Min 1h volume", "$", 0, 1e9),
+    "minvol5m":   Setting("scan", "min_volume_m5_usd", "Min 5m volume", "$", 0, 1e9),
+    "minprogress": Setting("scan", "min_bonding_progress_pct", "Min bonding curve to buy", "%", 0, 100),
+    "maxprogress": Setting("scan", "max_bonding_progress_pct", "Max bonding curve to buy", "%", 0, 100),
     "minbuys":    Setting("scan", "min_buys_m5", "Min buys (5m)", "", 0, 10_000, True),
     "minratio":   Setting("scan", "min_buy_sell_ratio_m5", "Min buy/sell ratio (5m)", "x", 0, 100),
     "min5m":      Setting("scan", "min_price_change_m5", "Min 5m pump", "%", -100, 10_000),
@@ -53,6 +57,7 @@ SETTINGS: dict[str, Setting] = {
     "maxage":     Setting("scan", "max_age_hours", "Max coin age", "h", 0.1, 100_000),
     # execution
     "slippage":   Setting("execution", "slippage_bps", "Slippage", "%", 0.1, 50),
+    "interval":   Setting("scan", "interval_sec", "Scan every", "s", 3, 600, True),
 }
 # slippage is stored in basis points but shown/entered in %
 _BPS = {"slippage"}
@@ -105,12 +110,26 @@ PRESETS: dict[str, dict] = {
     },
 }
 
+# 🔥 Degen mode: snipe fresh pump.fun launches with volume at tiny market caps,
+# flip fast, and always get out before the coin graduates from the curve.
+DEGEN: dict = {
+    # what to buy
+    "dex": "pumpfun", "minliq": 0, "maxliq": 1e9, "minfdv": 4_000, "maxfdv": 30_000,
+    "minvol": 0, "minvol5m": 2_000, "minbuys": 20, "minratio": 1.3, "min5m": 3,
+    "max1h": 5_000, "minage": 1, "maxage": 0.5, "minprogress": 5, "maxprogress": 60,
+    # how to get out
+    "tp": 35, "sl": 15, "trail": 10, "trailstart": 15, "maxhold": 8, "exitprogress": 80,
+    "cooldown": 60,
+    # speed
+    "slippage": 20, "interval": 5,
+}
+
 GROUPS = [
-    ("🎯 Exits", ["tp", "sl", "trail", "trailstart", "maxhold"]),
+    ("🎯 Exits", ["tp", "sl", "trail", "trailstart", "maxhold", "exitprogress"]),
     ("💰 Size & risk", ["size", "maxopen", "dailyloss", "cooldown"]),
-    ("🔎 Filters", ["dex", "minfdv", "maxfdv", "minliq", "maxliq", "minvol", "minbuys",
-                   "minratio", "min5m", "max1h", "minage", "maxage"]),
-    ("⚙️ Execution", ["slippage"]),
+    ("🔎 Filters", ["dex", "minfdv", "maxfdv", "minliq", "maxliq", "minvol", "minvol5m",
+                   "minbuys", "minratio", "min5m", "max1h", "minage", "maxage", "minprogress", "maxprogress"]),
+    ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]
 
@@ -157,6 +176,9 @@ class SettingsStore:
         self.path = Path(path)
         self.overrides: dict = {}
         self.focus: str | None = None
+        self.degen = False
+        self.pre_degen: dict = {}
+        self.base_pumpportal = cfg.scan.use_pumpportal
         self.base = {k: _get(cfg, k) for k in [*SETTINGS, "dex"]}   # from config.toml
         self._load()
 
@@ -170,6 +192,10 @@ class SettingsStore:
             log.error("ignoring broken %s: %s", self.path, e)
             return
         self.focus = data.pop("_focus", None)
+        self.degen = bool(data.pop("_degen", False))
+        self.pre_degen = data.pop("_pre_degen", {}) or {}
+        if self.degen:
+            self.cfg.scan.use_pumpportal = True
         for k, v in data.items():
             try:
                 self._apply(k, v)
@@ -182,6 +208,9 @@ class SettingsStore:
         data = dict(self.overrides)
         if self.focus:
             data["_focus"] = self.focus
+        if self.degen:
+            data["_degen"] = True
+            data["_pre_degen"] = self.pre_degen
         self.path.write_text(json.dumps(data, indent=2))
 
     # ---- changing values ----
@@ -213,7 +242,52 @@ class SettingsStore:
         label = "Coins from" if key == "dex" else SETTINGS[key].label
         return f"{label}: {_fmt(key, old)} → <b>{_fmt(key, _get(self.cfg, key))}</b>"
 
+    def degen_on(self) -> str:
+        if not self.degen:
+            self.pre_degen = {k: _get(self.cfg, k) for k in DEGEN}
+        for k, v in DEGEN.items():
+            self._apply(k, v)
+        self.degen, self.focus = True, None
+        self.cfg.scan.use_pumpportal = True
+        self._save()
+        return self.show_degen()
+
+    def degen_off(self) -> str:
+        if not self.degen:
+            return "Degen mode is already off."
+        for k, v in self.pre_degen.items():
+            try:
+                self._apply(k, v)
+            except (ValueError, KeyError):
+                pass
+        self.degen, self.pre_degen = False, {}
+        self.cfg.scan.use_pumpportal = self.base_pumpportal
+        self._save()
+        return "🧊 <b>Degen mode OFF</b>. Your previous settings are back.\n\n" + self.show()
+
+    def show_degen(self) -> str:
+        r, sc = self.cfg.risk, self.cfg.scan
+        return (
+            "🔥 <b>DEGEN MODE ON</b>: maximum risk\n\n"
+            "<b>Buys:</b> fresh pump.fun launches (live feed), "
+            f"{sc.min_age_min:g}-{sc.max_age_hours * 60:g} min old, "
+            f"mcap ${sc.min_fdv_usd:,.0f}-${sc.max_fdv_usd:,.0f}, "
+            f"≥ ${sc.min_volume_m5_usd:,.0f} volume and ≥ {sc.min_buys_m5} buys in 5 min, "
+            f"bonding curve {sc.min_bonding_progress_pct:g}-{sc.max_bonding_progress_pct:g}%, "
+            "skips coins that already dumped\n"
+            f"<b>Sells:</b> +{r.take_profit_pct:g}% TP | -{r.stop_loss_pct:g}% SL | "
+            f"trail {r.trailing_stop_pct:g}% after +{r.trailing_activate_pct:g}% | "
+            f"max {r.max_hold_min:g} min | <b>before graduation at "
+            f"{r.exit_bonding_progress_pct:g}% of the curve</b>\n"
+            f"<b>Speed:</b> scan every {sc.interval_sec}s, slippage "
+            f"{self.cfg.execution.slippage_bps / 100:g}%\n"
+            f"<b>Buy size:</b> {r.position_size_sol:g} SOL (change: <code>/set size 0.02</code>)\n\n"
+            "Tweak anything with /set. Turn off with <code>/degen off</code>.\n"
+            "⚠️ Most new launches go to zero within minutes. Use money you can lose.")
+
     def apply_preset(self, name: str) -> str:
+        if self.degen:
+            self.degen_off()
         p = PRESETS[name]
         for k, v in p["values"].items():
             self._apply(k, v)
@@ -232,6 +306,8 @@ class SettingsStore:
             setattr(getattr(self.cfg, st.section), st.field, raw)
         self.overrides.clear()
         self.focus = None
+        self.degen, self.pre_degen = False, {}
+        self.cfg.scan.use_pumpportal = self.base_pumpportal
         if self.path.exists():
             self.path.unlink()
         return n
@@ -243,6 +319,8 @@ class SettingsStore:
         return f"<code>{k:<10}</code> {label}: <b>{_fmt(k, _get(self.cfg, k))}</b>{mark}"
 
     def focus_title(self) -> str:
+        if self.degen:
+            return "🔥 DEGEN"
         if self.focus in PRESETS:
             return PRESETS[self.focus]["title"]
         return "✏️ Custom" if any(k in self.overrides for k in FILTER_KEYS) else "config.toml"
@@ -271,5 +349,5 @@ def focus_buttons() -> list[list[tuple[str, str]]]:
     names = list(PRESETS)
     rows = [[(PRESETS[n]["title"], f"/focus {n}") for n in names[i:i + 2]]
             for i in range(0, len(names), 2)]
-    rows.append([("⚙️ All settings", "/settings")])
+    rows.append([("🔥 Degen mode", "/degen on"), ("⚙️ All settings", "/settings")])
     return rows

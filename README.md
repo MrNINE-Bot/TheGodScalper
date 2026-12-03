@@ -46,6 +46,21 @@ Fine-tune single filters with `/set`, e.g. `/set minfdv 20000`, `/set dex pumpsw
 (`pumpfun`, `pumpswap`, `pump` = both, `all`). `/filters` shows them.
 Coins come from DexScreener plus GeckoTerminal new/trending pools.
 
+### 🔥 Degen mode (`/degen on`, `/degen off`)
+Maximum-risk sniping of brand-new pump.fun launches:
+- Live launch feed from PumpPortal; each launch is checked about 1 minute after creation,
+  and coins with real buying stay on a "hot" list re-checked every 5 seconds.
+- Buys 1-30 minute old coins at a $4k-30k market cap with at least $2k volume and 20 buys
+  in 5 minutes, 5-60% along the bonding curve. It skips coins whose chart price is stale
+  (the pump already dumped).
+- Exact on-chain price for held coins. Sells at +35% / -15% / 10% trailing / 8 minutes,
+  and **always before graduation** once the curve reaches 80%.
+- Every value can be changed with `/set` (e.g. `/set exitprogress 70`, `/set size 0.02`).
+  `/degen off` restores your previous settings.
+
+Reality check: in testing, new launches often dump 50-90% within seconds, faster than
+any stop loss can react. Use a small buy size.
+
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
    Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.

@@ -16,6 +16,7 @@ def entry_signal(p: PairSnapshot, c: ScanConfig) -> tuple[bool, str]:
         (p.liquidity_usd >= c.min_liquidity_usd, f"liq ${p.liquidity_usd:,.0f} too low"),
         (p.liquidity_usd <= c.max_liquidity_usd, "liq too high"),
         (p.volume_h1 >= c.min_volume_h1_usd, f"vol1h ${p.volume_h1:,.0f} too low"),
+        (p.volume_m5 >= c.min_volume_m5_usd, f"vol5m ${p.volume_m5:,.0f} too low"),
         (p.age_min >= c.min_age_min, f"too new ({p.age_min:.0f}m)"),
         (p.age_min <= c.max_age_hours * 60, "too old"),
         (p.buys_m5 >= c.min_buys_m5, f"buys5m {p.buys_m5} too few"),

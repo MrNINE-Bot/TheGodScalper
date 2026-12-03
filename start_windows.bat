@@ -8,7 +8,7 @@ if not exist telegram_token.txt (
   call echo %%TOKEN%%> telegram_token.txt
 )
 set /p MEMEBOT_TELEGRAM_TOKEN=<telegram_token.txt
-python -m pip install -q requests
+python -m pip install -q requests websocket-client solders
 if exist wallet_key.txt (
   set /p MEMEBOT_PRIVATE_KEY=<wallet_key.txt
   python -m pip install -q solders

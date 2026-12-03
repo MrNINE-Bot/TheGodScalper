@@ -14,6 +14,7 @@ from .executor import JupiterExecutor, PaperExecutor
 from .portfolio import Portfolio, Position
 from .safety import SafetyChecker
 from .strategy import entry_signal, exit_signal
+from .pumpfun import PumpLaunches, read_curves
 from .sources import GeckoTerminal
 from .settings import PRESETS, SETTINGS, SettingsStore, focus_buttons
 from .telegram import HELP, Telegram, esc
@@ -31,6 +32,7 @@ class Bot:
         self.dex = DexScreener(cfg.scan.chain)
         self.gecko = (GeckoTerminal() if cfg.scan.use_geckoterminal
                       and cfg.scan.chain == "solana" else None)
+        self.launches = PumpLaunches()
         self.safety = SafetyChecker(cfg.safety)
         ex = cfg.execution
         if ex.mode == "live":
@@ -85,6 +87,7 @@ class Bot:
         tg.command("closeall")(self._cmd_closeall)
         tg.command("settings")(lambda _: self.settings.show())
         tg.command("focus")(self._cmd_focus)
+        tg.command("degen")(self._cmd_degen)
         tg.command("filters")(lambda _: (self.settings.show_filters(), focus_buttons()))
         tg.command("set")(self._cmd_set)
         tg.command("resetsettings")(self._cmd_resetsettings)
@@ -143,6 +146,22 @@ class Bot:
         log.info("focus changed via telegram: %s", name)
         return msg, focus_buttons()
 
+    def _cmd_degen(self, arg: str):
+        a = arg.strip().lower()
+        if a in ("on", "1", "yes"):
+            with self.lock:
+                msg = self.settings.degen_on()
+            log.warning("DEGEN mode enabled via telegram")
+            self.wake.set()
+            return msg
+        if a in ("off", "0", "no"):
+            with self.lock:
+                return self.settings.degen_off()
+        state = "ON 🔥" if self.settings.degen else "OFF"
+        return (f"Degen mode is <b>{state}</b>.\n"
+                "Snipes fresh pump.fun launches with volume at tiny market caps, quick flips, "
+                "sells before graduation.", [[("🔥 Turn ON", "/degen on"), ("🧊 Turn OFF", "/degen off")]])
+
     def _cmd_resetsettings(self, _):
         with self.lock:
             n = self.settings.reset()
@@ -182,6 +201,7 @@ class Bot:
                 f"Realized: {s['realized_sol']:+.4f} SOL | today {self.pf.realized_today():+.4f}",
                 f"Trades closed: {s['closed']} | win rate {s['win_rate']:.0f}%",
                 f"Open: {s['open']}/{self.cfg.risk.max_open_positions}",
+                *([self.launches.stats()] if self.cfg.scan.use_pumpportal else []),
                 f"Focus: {self.settings.focus_title()} | TP +{self.cfg.risk.take_profit_pct:g}% "
                 f"SL -{self.cfg.risk.stop_loss_pct:g}% | size {self.cfg.risk.position_size_sol:g} SOL",
             ]
@@ -263,17 +283,28 @@ class Bot:
         self.wake.set()
 
     def tick(self):
-        candidates = []
+        candidates, launch_mints = [], []
+        if self.cfg.scan.use_pumpportal:
+            self.launches.start()
+        else:
+            self.launches.stop()
         if not self.close_all_requested:
+            if self.cfg.scan.use_pumpportal:
+                launch_mints = self.launches.to_check()
             candidates = self.dex.discover_tokens()
             if self.gecko:
-                candidates = list(dict.fromkeys(candidates + self.gecko.tokens()))
+                candidates += self.gecko.tokens()
+            candidates = list(dict.fromkeys(launch_mints + candidates))   # launches first
         watch = list(dict.fromkeys(list(self.pf.positions) + candidates))
         snaps = self.dex.best_pairs(watch)
+        if launch_mints:
+            self.launches.update(launch_mints, snaps)
         self.last_snaps = snaps
+        curves = self._position_curves(snaps)
         force = self.close_all_requested
         self.close_all_requested = False
-        self.manage_positions(snaps, force_reason="manual /closeall" if force else None)
+        self.manage_positions(snaps, force_reason="manual /closeall" if force else None,
+                              curves=curves)
         if not force:
             self.look_for_entries(candidates, snaps)
         s = self.pf.stats()
@@ -284,21 +315,41 @@ class Bot:
             self.last_summary = time.time()
             self.notify(self.status_text())
 
-    def manage_positions(self, snaps: dict[str, PairSnapshot], force_reason: str | None = None):
+    def _position_curves(self, snaps: dict[str, PairSnapshot]) -> dict:
+        """Live bonding-curve state for held coins that are still on pump.fun's curve."""
+        held = [t for t in self.pf.positions
+                if (snaps.get(t) and snaps[t].dex == "pumpfun") or t in self.launches.launches]
+        if not held:
+            return {}
+        return read_curves(self.cfg.execution.rpc_url, held, self.launches.curve_keys())
+
+    def manage_positions(self, snaps: dict[str, PairSnapshot], force_reason: str | None = None,
+                         curves: dict | None = None):
+        curves = curves or {}
         for token, pos in list(self.pf.positions.items()):
             snap = snaps.get(token)
-            if not snap or snap.price_native <= 0:
+            curve = curves.get(token)
+            if curve and not curve.complete and curve.price_sol > 0:
+                price = curve.price_sol             # exact, real-time on-chain price
+            elif snap and snap.price_native > 0:
+                price = snap.price_native
+            else:
                 log.warning("%s: no price this tick", pos.symbol)
                 if not force_reason:
                     continue
-            price = snap.price_native if snap and snap.price_native > 0 else pos.entry_price
+                price = pos.entry_price
             pos.peak_price = max(pos.peak_price, price)
+            exit_at = self.cfg.risk.exit_bonding_progress_pct
             if force_reason:
                 sell, reason = True, force_reason
             else:
                 d = exit_signal(pos.entry_price, pos.peak_price, price, pos.opened_at,
                                 self.cfg.risk)
                 sell, reason = d.sell, d.reason
+                if not sell and curve and exit_at < 100 and curve.progress >= exit_at:
+                    pnl = (price / pos.entry_price - 1) * 100
+                    sell, reason = True, (f"bonding curve {curve.progress:.0f}%: out before "
+                                          f"graduation ({pnl:+.1f}%)")
             if not sell:
                 continue
             fill = self.exec.sell(token, pos.amount, pos.raw_amount, price)
@@ -355,13 +406,36 @@ class Bot:
             if not ok:
                 log.debug("skip %s: %s", snap.symbol, why)
                 continue
+            sc = self.cfg.scan
+            price = snap.price_native
+            if snap.dex == "pumpfun" and (sc.max_bonding_progress_pct < 100
+                                          or sc.min_bonding_progress_pct > 0
+                                          or sc.use_pumpportal):
+                c = read_curves(self.cfg.execution.rpc_url, [token],
+                                self.launches.curve_keys()).get(token)
+                if not c or c.complete or c.price_sol <= 0:
+                    log.debug("skip %s: no live bonding curve", snap.symbol)
+                    continue
+                if not (sc.min_bonding_progress_pct <= c.progress <= sc.max_bonding_progress_pct):
+                    log.debug("skip %s: bonding curve %.0f%%", snap.symbol, c.progress)
+                    continue
+                # chart data lags; if it shows a much higher price than the chain,
+                # the pump already dumped
+                if snap.price_native > c.price_sol * 1.25:
+                    log.info("skip %s: already dumped (chart %.2e vs chain %.2e SOL)",
+                             snap.symbol, snap.price_native, c.price_sol)
+                    self.pf.last_exit[token] = time.time()      # cooldown: don't re-check
+                    continue
+                price = c.price_sol
+                why += f" | curve {c.progress:.0f}%"
             safe, sreason = self.safety.is_safe(token)
             if not safe:
                 log.info("unsafe %s: %s", snap.symbol, sreason)
+                self.pf.last_exit[token] = time.time()          # cooldown: don't re-check
                 if self.cfg.telegram.notify_rejections:
                     self.notify(f"🚫 Skipped {_dex_link(token, snap.symbol)}: {esc(sreason)}")
                 continue
-            fill = self.exec.buy(token, r.position_size_sol, snap.price_native)
+            fill = self.exec.buy(token, r.position_size_sol, price)
             if not fill.ok:
                 log.error("BUY %s failed: %s", snap.symbol, fill.error)
                 self.notify(f"⚠️ BUY {_dex_link(token, snap.symbol)} failed: {esc(fill.error)}")

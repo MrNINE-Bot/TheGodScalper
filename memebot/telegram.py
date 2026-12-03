@@ -23,6 +23,7 @@ MENU = [  # shown in Telegram's "/" menu
     ("positions", "Open positions with live PnL"),
     ("trades", "Last 10 trades"),
     ("focus", "Choose which coins to trade"),
+    ("degen", "🔥 Degen mode on/off"),
     ("filters", "Show coin filters"),
     ("settings", "Show TP, SL, size and filters"),
     ("set", "Change a setting, e.g. /set tp 80"),
@@ -41,6 +42,7 @@ HELP = (
     "/pause - stop opening new positions\n"
     "/resume - allow new positions again\n"
     "/closeall - sell every open position now\n"    "/focus - choose which coins to trade (buttons)\n"
+    "/degen on|off - 🔥 snipe new launches, quick flips\n"
     "/filters - show coin filters\n"
     "/settings - show TP, SL, size and filters\n"
     "/set NAME VALUE - change one, e.g. /set tp 80\n"

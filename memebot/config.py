@@ -14,6 +14,7 @@ class ScanConfig:
     min_liquidity_usd: float = 20_000
     max_liquidity_usd: float = 2_000_000
     min_volume_h1_usd: float = 25_000
+    min_volume_m5_usd: float = 0
     min_age_min: float = 10          # skip brand-new pairs (sniping honeypots)
     max_age_hours: float = 72
     min_buys_m5: int = 15
@@ -24,6 +25,9 @@ class ScanConfig:
     max_fdv_usd: float = 20_000_000
     quote_tokens: list[str] = field(default_factory=lambda: ["SOL"])
     use_geckoterminal: bool = True     # extra coin source (new/trending pools)
+    use_pumpportal: bool = False       # live pump.fun launch feed (degen mode)
+    max_bonding_progress_pct: float = 100  # don't buy coins further along the curve
+    min_bonding_progress_pct: float = 0    # need real SOL in the curve (anti wash-trading)
     # e.g. ["pumpfun", "pumpswap"] = pump.fun coins only; empty = any DEX
     allowed_dexes: list[str] = field(default_factory=list)
 
@@ -47,6 +51,7 @@ class RiskConfig:
     max_hold_min: float = 120.0
     daily_loss_limit_sol: float = 0.5  # stop opening positions after this
     cooldown_min: float = 240.0        # don't re-buy a token for this long
+    exit_bonding_progress_pct: float = 100  # sell before pump.fun graduation (100 = off)
 
 
 @dataclass
