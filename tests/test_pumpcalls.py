@@ -97,3 +97,34 @@ def test_callouts_boost_entry(tmp_path):
     bot.look_for_entries([MINT], {MINT: weak})
     assert MINT in bot.pf.positions
     assert "pump.fun calls: #1 caller alpha" in fake.sent[-1]["text"]
+
+
+def test_smart_money_buyers_and_dumpers():
+    from memebot.pumpcalls import PumpCallouts
+    pc = PumpCallouts("pf_live_test", window_min=30)
+    now = 1_800_000_000
+    data = {"traders": [{"userId": "a", "bestRank": 3}, {"userId": "b", "bestRank": 40},
+                        {"userId": "c", "bestRank": 20}],
+            "trades": [{"userId": "a", "isBuy": True, "amountUsd": 500, "timestamp": (now - 60) * 1000},
+                       {"userId": "b", "isBuy": True, "amountUsd": 100, "timestamp": now - 120},
+                       {"userId": "c", "isBuy": True, "amountUsd": 900, "timestamp": now - 7200}]}
+    score, txt, dumping = pc.score_smart_money(data, now=now)
+    assert score == 2.5 and not dumping          # c's trade is too old
+    assert "2 top traders bought $600" in txt and "#3" in txt
+
+    data["trades"] = [{"userId": u, "isBuy": False, "amountUsd": 300,
+                       "timestamp": "2027-01-15T08:00:00Z"} for u in "ab"]
+    from memebot.pumpcalls import _iso
+    score, txt, dumping = pc.score_smart_money(data, now=_iso("2027-01-15T08:05:00Z"))
+    assert score == 0 and dumping and "selling" in txt
+
+
+def test_trending_and_unconfigured():
+    from memebot.pumpcalls import PumpCallouts
+    assert PumpCallouts(None).trending_mints() == []
+    assert PumpCallouts(None).smart_money("x") == (0.0, "", False)
+    pc = PumpCallouts("k")
+    mint = "So11111111111111111111111111111111111111112"
+    pc._get = lambda path, **p: {"coins": [{"coinMint": mint, "chain": "solana"},
+                                           {"coinMint": "0xabc", "chain": "base"}]}
+    assert pc.trending_mints() == [mint]

@@ -98,8 +98,16 @@ calls go up. The bot adds this to the same social-buzz score as X:
 3. Save it as **`pumpfun_api_key.txt`** in the bot folder (or env `MEMEBOT_PUMPFUN_API_KEY`).
 4. Restart the bot and send `/set xmode boost`.
 
-Uses the live stream and one leaderboard page every 30 min (roughly 340 requests/day,
-the free limit is 50,000). The API is read-only: it can't trade.
+With the same key the bot also uses:
+- **Trending** (`/home-feed`): pump.fun's trending coins become extra candidates (checked every 2 min).
+- **Smart money** (`/pnl-leaderboard/top-trader-trades`): for coins that already pass
+  (or, in boost mode, nearly pass) the filters, it checks what **pump.fun's top-50 PnL traders**
+  did in the last `xwindow` minutes. Each one net-buying adds +1 buzz (+1.5 if top 10);
+  if 2+ of them are net-selling (and outnumber buyers) the buy is **skipped**. Cached 60 s.
+
+Uses the live stream, one leaderboard page every 30 min, trending every 2 min and a few
+smart-money checks (a few thousand requests/day at most; the free limit is 50,000, max 2/s,
+which the bot respects). The API is read-only: it can't trade.
 
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).

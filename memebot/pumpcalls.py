@@ -25,6 +25,11 @@ API = "https://api.pump.fun/v1"
 LEADERBOARD_EVERY = 1800
 
 
+def _iso(ts) -> float:
+    from datetime import datetime
+    return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+
+
 @dataclass
 class Callout:
     at: float
@@ -74,6 +79,10 @@ class PumpCallouts:
         self.total = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._trending: tuple[float, list[str]] = (0.0, [])
+        self._smart: dict[str, tuple[float, tuple]] = {}
+        self._api_lock = threading.Lock()
+        self._last_call = 0.0
 
     @property
     def configured(self) -> bool:
@@ -129,6 +138,88 @@ class PumpCallouts:
         with self.lock:
             self._prune(now or time.time())
             return sorted(self.by_mint, key=lambda m: -sum(self.weight(c) for c in self.by_mint[m]))
+
+    # ---- REST helpers (rate-limited: the default key allows 2 requests/s) ----
+    def _get(self, path: str, **params):
+        with self._api_lock:
+            wait = 0.6 - (time.time() - self._last_call)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call = time.time()
+        r = self.s.get(f"{API}{path}", params=params or None, timeout=15)
+        if r.status_code == 429:
+            raise RuntimeError("pump.fun rate limit")
+        r.raise_for_status()
+        return r.json()
+
+    def trending_mints(self, every_sec: float = 120) -> list[str]:
+        """Solana coins on pump.fun's trending home feed (cached)."""
+        if not self.configured:
+            return []
+        at, mints = self._trending
+        if time.time() - at < every_sec:
+            return mints
+        try:
+            coins = self._get("/home-feed", chain="solana", pageSize=50).get("coins", [])
+            mints = [c["coinMint"] for c in coins if is_solana(c)]
+        except Exception as e:
+            log.debug("pump.fun trending failed: %s", e)
+        self._trending = (time.time(), mints)
+        return mints
+
+    def smart_money(self, mint: str, cache_sec: float = 60) -> tuple[float, str, bool]:
+        """What pump.fun's top-50 PnL traders did in this coin recently.
+
+        Returns (score, summary, dumping). Each top trader who net-bought within
+        the buzz window adds 1 (1.5 if ranked top 10). dumping = at least two of
+        them net-sold and sellers outnumber buyers.
+        """
+        if not self.configured:
+            return 0.0, "", False
+        hit = self._smart.get(mint)
+        if hit and time.time() - hit[0] < cache_sec:
+            return hit[1]
+        try:
+            data = self._get(f"/pnl-leaderboard/top-trader-trades/{mint}", limit=200)
+        except Exception as e:
+            log.debug("pump.fun smart money %s failed: %s", mint[:6], e)
+            return 0.0, "", False
+        result = self.score_smart_money(data)
+        self._smart[mint] = (time.time(), result)
+        if len(self._smart) > 2000:
+            self._smart = dict(list(self._smart.items())[-1000:])
+        return result
+
+    def score_smart_money(self, data: dict, now: float | None = None) -> tuple[float, str, bool]:
+        now = now or time.time()
+        cutoff = now - self.window
+        ranks = {str(t.get("userId")): float(t.get("bestRank") or 50)
+                 for t in data.get("traders", [])}
+        net: dict[str, float] = {}
+        for t in data.get("trades", []):
+            try:
+                ts = t.get("timestamp")
+                at = (float(ts) / (1000 if float(ts) > 1e11 else 1)) if str(ts).replace(".", "").isdigit() \
+                    else _iso(ts)
+            except Exception:
+                continue
+            if at < cutoff:
+                continue
+            usd = float(t.get("amountUsd") or 0)
+            uid = str(t.get("userId"))
+            net[uid] = net.get(uid, 0.0) + (usd if t.get("isBuy") else -usd)
+        buyers = [u for u, v in net.items() if v > 25]
+        sellers = [u for u, v in net.items() if v < -25]
+        score = sum(1.5 if ranks.get(u, 50) <= 10 else 1.0 for u in buyers)
+        dumping = len(sellers) >= 2 and len(sellers) > len(buyers)
+        txt = ""
+        if buyers:
+            best = int(min(ranks.get(u, 50) for u in buyers))
+            txt = (f"🧠 {len(buyers)} top trader{'s' if len(buyers) > 1 else ''} bought "
+                   f"${sum(net[u] for u in buyers):,.0f} (best #{best})")
+        elif sellers:
+            txt = f"🧠 {len(sellers)} top traders selling"
+        return score, txt, dumping
 
     # ---- API ----
     def refresh_leaderboard(self):

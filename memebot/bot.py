@@ -334,7 +334,8 @@ class Bot:
             self.xfeed.start()
             self.calls.start()
             x_mints = list(dict.fromkeys(self.xbuzz.mentioned_mints()[:50]
-                                         + self.calls.called_mints()[:40]))
+                                         + self.calls.called_mints()[:40]
+                                         + self.calls.trending_mints()[:30]))
         if self.cfg.scan.use_pumpportal:
             self.launches.start()
         else:
@@ -454,25 +455,37 @@ class Bot:
             if not snap:
                 continue
             xmode = self.cfg.scan.x_mode
-            buzz = (self.xbuzz.buzz(token, snap.symbol, snap.name)
-                    if xmode != "off" else None)
-            call_score, call_txt = (self.calls.score(token) if xmode != "off" else (0.0, ""))
+            base = self.cfg.scan
+            relaxed = dataclasses.replace(   # for coins buzzing in boost mode
+                base, min_buys_m5=base.min_buys_m5 // 2,
+                min_volume_h1_usd=base.min_volume_h1_usd / 2,
+                min_volume_m5_usd=base.min_volume_m5_usd / 2,
+                min_buy_sell_ratio_m5=min(base.min_buy_sell_ratio_m5, 1.0),
+                min_price_change_m5=min(base.min_price_change_m5, 0.0))
+            buzz, call_score, call_txt, smart_txt = None, 0.0, "", ""
+            if xmode != "off":
+                buzz = self.xbuzz.buzz(token, snap.symbol, snap.name)
+                call_score, call_txt = self.calls.score(token)
             social = (buzz.score if buzz else 0.0) + call_score
-            hot_on_x = social >= self.cfg.scan.x_min_buzz
-            if xmode == "only" and not hot_on_x:
-                log.debug("skip %s: no X buzz", snap.symbol)
+            hot = social >= base.x_min_buzz
+            ok, why = entry_signal(snap, relaxed if (xmode == "boost" and hot) else base)
+            # pump.fun smart money: only asked for coins that pass (or nearly pass)
+            if xmode != "off" and self.calls.configured and (
+                    ok or (xmode == "boost" and entry_signal(snap, relaxed)[0])):
+                s_score, smart_txt, dumping = self.calls.smart_money(token)
+                if dumping:
+                    log.info("skip %s: pump.fun top traders are selling", snap.symbol)
+                    self.pf.last_exit[token] = time.time()
+                    continue
+                if s_score:
+                    social += s_score
+                    hot = social >= base.x_min_buzz
+                    ok, why = entry_signal(snap, relaxed if (xmode == "boost" and hot) else base)
+            if xmode == "only" and not hot:
+                log.debug("skip %s: no social buzz", snap.symbol)
                 continue
-            scan = self.cfg.scan
-            if xmode == "boost" and hot_on_x:     # viral on X: loosen activity filters
-                scan = dataclasses.replace(
-                    scan, min_buys_m5=scan.min_buys_m5 // 2,
-                    min_volume_h1_usd=scan.min_volume_h1_usd / 2,
-                    min_volume_m5_usd=scan.min_volume_m5_usd / 2,
-                    min_buy_sell_ratio_m5=min(scan.min_buy_sell_ratio_m5, 1.0),
-                    min_price_change_m5=min(scan.min_price_change_m5, 0.0))
-            ok, why = entry_signal(snap, scan)
-            if ok and hot_on_x:
-                parts = [p for p in ((buzz.summary() if buzz else ""), call_txt) if p]
+            if ok and hot:
+                parts = [p for p in ((buzz.summary() if buzz else ""), call_txt, smart_txt) if p]
                 why += f" | 🐦 {' | '.join(parts)} (buzz {social:.1f})"
             if not ok:
                 log.debug("skip %s: %s", snap.symbol, why)
