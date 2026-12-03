@@ -39,6 +39,22 @@ class ScanConfig:
 
 
 @dataclass
+class RunnerConfig:
+    """Runner mode: what pump.fun runners had in common in their first minutes
+    (measured from live on-chain data, see README)."""
+    min_age_min: float = 1.5
+    max_age_min: float = 6
+    min_buyers: int = 20             # unique wallets that bought
+    min_real_buyers: int = 5         # ... not counting the dev and bot wallets
+    max_dev_buy_sol: float = 0.5     # big dev buys = dev plans to dump
+    max_snipe_sol: float = 0.5       # SOL bought in the first 3 s (snipers / bundles)
+    max_dev_launches: int = 2        # launches by the same dev in the last hour
+    max_avg_buy_sol: float = 0.15    # many small buyers, not a few whales
+    min_net_sol: float = 0.0         # buys minus sells
+    allow_dev_sold: bool = False
+
+
+@dataclass
 class SafetyConfig:
     use_rugcheck: bool = True
     max_rugcheck_score: int = 30       # rugcheck score_normalised, 0-100 (lower = safer)
@@ -84,6 +100,7 @@ class TelegramConfig:
 @dataclass
 class Config:
     scan: ScanConfig = field(default_factory=ScanConfig)
+    runner: RunnerConfig = field(default_factory=RunnerConfig)
     safety: SafetyConfig = field(default_factory=SafetyConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
     execution: ExecConfig = field(default_factory=ExecConfig)
@@ -105,6 +122,7 @@ def load_config(path: str | Path | None) -> Config:
         raw = tomllib.loads(Path(path).read_text())
     cfg = Config(
         scan=_fill(ScanConfig, raw.get("scan", {})),
+        runner=_fill(RunnerConfig, raw.get("runner", {})),
         safety=_fill(SafetyConfig, raw.get("safety", {})),
         risk=_fill(RiskConfig, raw.get("risk", {})),
         execution=_fill(ExecConfig, raw.get("execution", {})),

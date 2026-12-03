@@ -62,6 +62,16 @@ SETTINGS: dict[str, Setting] = {
     "xminbuzz":   Setting("scan", "x_min_buzz", "Min buzz score", "", 0.1, 1000),
     "xfollowers": Setting("scan", "x_min_followers", "Count accounts with followers ≥", "", 0, 1e9, True),
     "xwindow":    Setting("scan", "x_window_min", "Buzz window", "min", 1, 1440),
+    # 🏃 runner mode (on-chain launch stats)
+    "rminage":    Setting("runner", "min_age_min", "Runner: min coin age", "min", 0, 60),
+    "rmaxage":    Setting("runner", "max_age_min", "Runner: max coin age", "min", 0.5, 60),
+    "rbuyers":    Setting("runner", "min_buyers", "Runner: min unique buyers", "", 0, 10_000, True),
+    "rreal":      Setting("runner", "min_real_buyers", "Runner: min real buyers (no bots/dev)", "", 0, 10_000, True),
+    "rdevbuy":    Setting("runner", "max_dev_buy_sol", "Runner: max dev buy", "SOL", 0, 100),
+    "rsnipe":     Setting("runner", "max_snipe_sol", "Runner: max sniper SOL (first 3s)", "SOL", 0, 1000),
+    "rdevlaunch": Setting("runner", "max_dev_launches", "Runner: max launches by dev (1h)", "", 1, 1000, True),
+    "ravgbuy":    Setting("runner", "max_avg_buy_sol", "Runner: max average buy", "SOL", 0.001, 100),
+    "rnet":       Setting("runner", "min_net_sol", "Runner: min net SOL in", "SOL", -100, 1000),
 }
 # slippage is stored in basis points but shown/entered in %
 _BPS = {"slippage"}
@@ -133,12 +143,23 @@ DEGEN: dict = {
     "slippage": 20, "interval": 5,
 }
 
+# 🏃 Runner mode: buy launches that look like past runners in their first
+# minutes (on-chain stats, see RunnerConfig), ride them longer than degen mode.
+RUNNER: dict = {
+    "tp": 150, "sl": 25, "trail": 25, "trailstart": 40, "maxhold": 30, "exitprogress": 100,
+    "cooldown": 240, "slippage": 15, "interval": 5, "maxprogress": 70,
+}
+MODES = {"degen": DEGEN, "runner": RUNNER}
+MODE_TITLE = {"degen": "🔥 DEGEN", "runner": "🏃 RUNNER"}
+
 GROUPS = [
     ("🎯 Exits", ["tp", "sl", "trail", "trailstart", "maxhold", "exitprogress"]),
     ("💰 Size & risk", ["size", "maxopen", "dailyloss", "cooldown"]),
     ("🔎 Filters", ["dex", "minfdv", "maxfdv", "minliq", "maxliq", "minvol", "minvol5m",
                    "minbuys", "minratio", "min5m", "max1h", "minage", "maxage", "minprogress", "maxprogress"]),
     ("🐦 Social buzz (X + pump.fun calls)", ["xmode", "xminbuzz", "xfollowers", "xwindow"]),
+    ("🏃 Runner mode", ["rminage", "rmaxage", "rbuyers", "rreal", "rdevbuy", "rsnipe",
+                        "rdevlaunch", "ravgbuy", "rnet"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]
@@ -190,8 +211,8 @@ class SettingsStore:
         self.path = Path(path)
         self.overrides: dict = {}
         self.focus: str | None = None
-        self.degen = False
-        self.pre_degen: dict = {}
+        self.mode: str | None = None      # "degen" | "runner" | None
+        self.pre_mode: dict = {}
         self.base_pumpportal = cfg.scan.use_pumpportal
         self.base = {k: _get(cfg, k) for k in [*SETTINGS, "dex", "xmode"]}   # from config.toml
         self._load()
@@ -206,9 +227,12 @@ class SettingsStore:
             log.error("ignoring broken %s: %s", self.path, e)
             return
         self.focus = data.pop("_focus", None)
-        self.degen = bool(data.pop("_degen", False))
-        self.pre_degen = data.pop("_pre_degen", {}) or {}
-        if self.degen:
+        self.mode = data.pop("_mode", None) or ("degen" if data.pop("_degen", False) else None)
+        self.pre_mode = data.pop("_pre_mode", None) or data.pop("_pre_degen", {}) or {}
+        data.pop("_pre_degen", None)
+        if self.mode not in MODES:
+            self.mode = None
+        if self.mode == "degen":
             self.cfg.scan.use_pumpportal = True
         for k, v in data.items():
             try:
@@ -222,9 +246,9 @@ class SettingsStore:
         data = dict(self.overrides)
         if self.focus:
             data["_focus"] = self.focus
-        if self.degen:
-            data["_degen"] = True
-            data["_pre_degen"] = self.pre_degen
+        if self.mode:
+            data["_mode"] = self.mode
+            data["_pre_mode"] = self.pre_mode
         self.path.write_text(json.dumps(data, indent=2))
 
     # ---- changing values ----
@@ -263,28 +287,67 @@ class SettingsStore:
         label = {"dex": "Coins from", "xmode": "X buzz"}.get(key) or SETTINGS[key].label
         return f"{label}: {_fmt(key, old)} → <b>{_fmt(key, _get(self.cfg, key))}</b>"
 
-    def degen_on(self) -> str:
-        if not self.degen:
-            self.pre_degen = {k: _get(self.cfg, k) for k in DEGEN}
-        for k, v in DEGEN.items():
-            self._apply(k, v)
-        self.degen, self.focus = True, None
-        self.cfg.scan.use_pumpportal = True
-        self._save()
-        return self.show_degen()
+    @property
+    def degen(self) -> bool:
+        return self.mode == "degen"
 
-    def degen_off(self) -> str:
-        if not self.degen:
-            return "Degen mode is already off."
-        for k, v in self.pre_degen.items():
+    @property
+    def runner(self) -> bool:
+        return self.mode == "runner"
+
+    def mode_on(self, name: str) -> str:
+        if self.mode and self.mode != name:
+            self.mode_off()
+        if not self.mode:
+            self.pre_mode = {k: _get(self.cfg, k) for k in MODES[name]}
+        for k, v in MODES[name].items():
+            self._apply(k, v)
+        self.mode, self.focus = name, None
+        self.cfg.scan.use_pumpportal = name == "degen" or self.base_pumpportal
+        self._save()
+        return self.show_degen() if name == "degen" else self.show_runner()
+
+    def mode_off(self, name: str | None = None) -> str:
+        if not self.mode or (name and self.mode != name):
+            return f"{(name or 'That').capitalize()} mode is already off."
+        old = self.mode
+        for k, v in self.pre_mode.items():
             try:
                 self._apply(k, v)
             except (ValueError, KeyError):
                 pass
-        self.degen, self.pre_degen = False, {}
+        self.mode, self.pre_mode = None, {}
         self.cfg.scan.use_pumpportal = self.base_pumpportal
         self._save()
-        return "🧊 <b>Degen mode OFF</b>. Your previous settings are back.\n\n" + self.show()
+        return f"🧊 <b>{old.capitalize()} mode OFF</b>. Your previous settings are back.\n\n" + self.show()
+
+    def degen_on(self) -> str:
+        return self.mode_on("degen")
+
+    def degen_off(self) -> str:
+        return self.mode_off("degen")
+
+    def show_runner(self) -> str:
+        r, rn = self.cfg.risk, self.cfg.runner
+        return (
+            "🏃 <b>RUNNER MODE ON</b>\n\n"
+            "Watches every new pump.fun launch live on-chain and buys the ones that look like "
+            "past runners in their first minutes:\n"
+            f"• {rn.min_age_min:g}-{rn.max_age_min:g} min old\n"
+            f"• ≥ {rn.min_buyers} unique buyers, ≥ {rn.min_real_buyers} of them real (not bots/dev)\n"
+            f"• dev bought ≤ {rn.max_dev_buy_sol:g} SOL"
+            f"{', has not sold' if not rn.allow_dev_sold else ''}, "
+            f"≤ {rn.max_dev_launches} launches by this dev in the last hour\n"
+            f"• snipers ≤ {rn.max_snipe_sol:g} SOL in the first 3 s\n"
+            f"• average buy ≤ {rn.max_avg_buy_sol:g} SOL (many small buyers)\n"
+            f"• bonding curve ≤ {self.cfg.scan.max_bonding_progress_pct:g}%, passes RugCheck\n\n"
+            f"<b>Sells:</b> +{r.take_profit_pct:g}% TP | -{r.stop_loss_pct:g}% SL | "
+            f"trail {r.trailing_stop_pct:g}% after +{r.trailing_activate_pct:g}% | "
+            f"max {r.max_hold_min:g} min\n"
+            f"<b>Buy size:</b> {r.position_size_sol:g} SOL\n\n"
+            "Tune with /set (keys starting with r, see /settings). "
+            "Off: <code>/runner off</code>.\n"
+            "⚠️ Even coins that look like runners usually die. Use money you can lose.")
 
     def show_degen(self) -> str:
         r, sc = self.cfg.risk, self.cfg.scan
@@ -307,8 +370,8 @@ class SettingsStore:
             "⚠️ Most new launches go to zero within minutes. Use money you can lose.")
 
     def apply_preset(self, name: str) -> str:
-        if self.degen:
-            self.degen_off()
+        if self.mode:
+            self.mode_off()
         p = PRESETS[name]
         for k, v in p["values"].items():
             self._apply(k, v)
@@ -330,7 +393,7 @@ class SettingsStore:
             setattr(getattr(self.cfg, st.section), st.field, raw)
         self.overrides.clear()
         self.focus = None
-        self.degen, self.pre_degen = False, {}
+        self.mode, self.pre_mode = None, {}
         self.cfg.scan.use_pumpportal = self.base_pumpportal
         if self.path.exists():
             self.path.unlink()
@@ -343,8 +406,8 @@ class SettingsStore:
         return f"<code>{k:<10}</code> {label}: <b>{_fmt(k, _get(self.cfg, k))}</b>{mark}"
 
     def focus_title(self) -> str:
-        if self.degen:
-            return "🔥 DEGEN"
+        if self.mode:
+            return MODE_TITLE[self.mode]
         if self.focus in PRESETS:
             return PRESETS[self.focus]["title"]
         return "✏️ Custom" if any(k in self.overrides for k in FILTER_KEYS) else "config.toml"
@@ -373,5 +436,6 @@ def focus_buttons() -> list[list[tuple[str, str]]]:
     names = list(PRESETS)
     rows = [[(PRESETS[n]["title"], f"/focus {n}") for n in names[i:i + 2]]
             for i in range(0, len(names), 2)]
-    rows.append([("🔥 Degen mode", "/degen on"), ("⚙️ All settings", "/settings")])
+    rows.append([("🔥 Degen mode", "/degen on"), ("🏃 Runner mode", "/runner on")])
+    rows.append([("⚙️ All settings", "/settings")])
     return rows

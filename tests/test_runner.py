@@ -1,0 +1,123 @@
+import struct
+import time
+
+from solders.keypair import Keypair
+
+from memebot.chainfeed import CREATE_EVENT, TRADE_EVENT, ChainLaunches
+from memebot.config import Config, RunnerConfig
+from memebot.settings import SettingsStore
+
+
+def pk():
+    return Keypair().pubkey()
+
+
+def s(x: str) -> bytes:
+    b = x.encode()
+    return struct.pack("<I", len(b)) + b
+
+
+def create(mint, curve, dev):
+    return CREATE_EVENT + s("Runner Coin") + s("RUN") + s("https://x/y.json") + \
+        bytes(mint) + bytes(curve) + bytes(dev) + bytes(32)
+
+
+def trade(mint, user, sol, buy=True):
+    return (TRADE_EVENT + bytes(mint) + struct.pack("<QQB", int(sol * 1e9), 1000, int(buy))
+            + bytes(user) + struct.pack("<qQQQQ", 0, 30 * 10**9, 10**15, 0, 0))
+
+
+def make_coin(feed, now, buyers=25, dev_buy=0.1, snipe=0.0, dev_sells=False):
+    mint, curve, dev = pk(), pk(), pk()
+    feed.handle_event(create(mint, curve, dev), now)
+    feed.handle_event(trade(mint, dev, dev_buy), now)
+    if snipe:
+        feed.handle_event(trade(mint, pk(), snipe), now + 1)
+    for i in range(buyers):
+        feed.handle_event(trade(mint, pk(), 0.05), now + 30 + i)
+    feed.handle_event(trade(mint, pk(), 0.02, buy=False), now + 60)
+    if dev_sells:
+        feed.handle_event(trade(mint, dev, 0.05, buy=False), now + 70)
+    return str(mint)
+
+
+def test_decode_and_runner_rules():
+    feed = ChainLaunches("https://api.mainnet-beta.solana.com")
+    t0 = time.time() - 180                  # coins launched 3 minutes ago
+    good = make_coin(feed, t0)
+    big_dev = make_coin(feed, t0, dev_buy=3)
+    sniped = make_coin(feed, t0, snipe=2)
+    dumped = make_coin(feed, t0, dev_sells=True)
+    quiet = make_coin(feed, t0, buyers=4)
+    c = feed.coins[good]
+    assert c.symbol == "RUN" and c.n_buys == 26 and c.n_sells == 1
+    assert abs(c.dev_buy - 0.1) < 1e-9 and len(c.buyers) == 26
+
+    rn = RunnerConfig()
+    hits = {m.mint: why for m, why in feed.matches(rn)}
+    assert set(hits) == {good}
+    assert "runner pattern" in hits[good]
+    assert feed.check(feed.coins[big_dev], rn)[1].startswith("dev bought")
+    assert feed.check(feed.coins[sniped], rn)[1].startswith("snipers")
+    assert feed.check(feed.coins[dumped], rn)[1] == "dev sold"
+    assert "buyers" in feed.check(feed.coins[quiet], rn)[1]
+    # too young / too old
+    assert not feed.check(c, rn, now=t0 + 30)[0]
+    assert not feed.check(c, rn, now=t0 + 3600)[0]
+
+
+def test_bots_and_serial_devs_do_not_count():
+    feed = ChainLaunches("https://api.mainnet-beta.solana.com")
+    now = time.time() - 180
+    bot = Keypair()
+    mints = []
+    for _ in range(16):                     # one wallet buying 16 different coins = bot
+        m, dev = pk(), pk()
+        feed.handle_event(create(m, pk(), dev), now)
+        feed.handle_event(trade(m, bot.pubkey(), 0.01), now + 10)
+        mints.append(str(m))
+    assert feed.is_bot(str(bot.pubkey()))
+    assert feed.real_buyers(feed.coins[mints[0]]) == 0
+    dev = pk()
+    for _ in range(3):
+        feed.handle_event(create(pk(), pk(), dev), now)
+    assert feed.dev_launch_count(str(dev)) == 3
+
+
+def test_runner_mode_toggle_restores(tmp_path):
+    cfg = Config()
+    st = SettingsStore(cfg, tmp_path / "s.json")
+    st.set("tp", 60)
+    txt = st.mode_on("runner")
+    assert "RUNNER MODE ON" in txt and st.runner and cfg.risk.take_profit_pct == 150
+    assert st.focus_title() == "🏃 RUNNER"
+    st.set("rbuyers", 30)
+    assert cfg.runner.min_buyers == 30
+    st2 = SettingsStore(Config(), tmp_path / "s.json")
+    assert st2.runner and st2.cfg.runner.min_buyers == 30
+    st.mode_on("degen")                      # switching modes keeps the original settings
+    assert st.degen and not st.runner
+    st.mode_off()
+    assert st.mode is None and cfg.risk.take_profit_pct == 60
+
+
+def test_bot_buys_runner_in_paper(tmp_path, monkeypatch):
+    from memebot import bot as botmod
+    from memebot.pumpfun import Curve
+    from tests.test_degen import say
+    from tests.test_telegram import make_bot
+    bot, fake = make_bot(tmp_path)
+    monkeypatch.setattr(bot.chain, "start", lambda: None)
+    bot.chain.live_since = time.time() - 3600
+    assert "RUNNER MODE ON" in say(bot, fake, "/runner on")
+    good = make_coin(bot.chain, time.time() - 180)
+    make_coin(bot.chain, time.time() - 180, dev_buy=5)          # must be skipped
+    monkeypatch.setattr(botmod, "read_curves",
+                        lambda rpc, mints, keys=None: {m: Curve(3e-8, 12.0, False, 1.0) for m in mints})
+    monkeypatch.setattr(bot.safety, "is_safe", lambda t: (True, "ok"))
+    bot.look_for_runners()
+    assert list(bot.pf.positions) == [good]
+    assert "runner pattern" in fake.sent[-1]["text"]
+    bot.look_for_runners()                                         # no double buy
+    assert len(bot.pf.positions) == 1
+    assert "OFF" in say(bot, fake, "/runner off")
