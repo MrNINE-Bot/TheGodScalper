@@ -8,3 +8,5 @@ telegram_owner.txt
 wallet_key.txt
 *.key
 settings_override.json
+j7_refresh_token.txt
+*.tmp

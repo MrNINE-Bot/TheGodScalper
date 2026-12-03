@@ -58,6 +58,10 @@ SETTINGS: dict[str, Setting] = {
     # execution
     "slippage":   Setting("execution", "slippage_bps", "Slippage", "%", 0.1, 50),
     "interval":   Setting("scan", "interval_sec", "Scan every", "s", 3, 600, True),
+    # X / Twitter buzz (J7Tracker)
+    "xminbuzz":   Setting("scan", "x_min_buzz", "Min X buzz score", "", 0.1, 1000),
+    "xfollowers": Setting("scan", "x_min_followers", "Count accounts with followers ≥", "", 0, 1e9, True),
+    "xwindow":    Setting("scan", "x_window_min", "X buzz window", "min", 1, 1440),
 }
 # slippage is stored in basis points but shown/entered in %
 _BPS = {"slippage"}
@@ -68,6 +72,11 @@ DEX_CHOICES: dict[str, list[str]] = {
     "pumpswap": ["pumpswap"],            # graduated to PumpSwap
     "pump": ["pumpfun", "pumpswap"],     # any pump.fun coin
     "all": [],                           # any DEX
+}
+X_MODES = {
+    "off": "off",
+    "boost": "boost: X-buzzed coins get easier filters",
+    "only": "only: buy ONLY coins with X buzz",
 }
 DEX_LABEL = {
     "pumpfun": "pump.fun bonding curve (new)",
@@ -129,6 +138,7 @@ GROUPS = [
     ("💰 Size & risk", ["size", "maxopen", "dailyloss", "cooldown"]),
     ("🔎 Filters", ["dex", "minfdv", "maxfdv", "minliq", "maxliq", "minvol", "minvol5m",
                    "minbuys", "minratio", "min5m", "max1h", "minage", "maxage", "minprogress", "maxprogress"]),
+    ("🐦 X buzz", ["xmode", "xminbuzz", "xfollowers", "xwindow"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]
@@ -144,6 +154,8 @@ def _dex_name(dexes: list[str]) -> str:
 def _get(cfg: Config, key: str):
     if key == "dex":
         return _dex_name(cfg.scan.allowed_dexes)
+    if key == "xmode":
+        return cfg.scan.x_mode
     s = SETTINGS[key]
     v = getattr(getattr(cfg, s.section), s.field)
     return v / 100 if key in _BPS else v
@@ -152,6 +164,8 @@ def _get(cfg: Config, key: str):
 def _fmt(key: str, v) -> str:
     if key == "dex":
         return DEX_LABEL.get(v, v)
+    if key == "xmode":
+        return X_MODES.get(v, v)
     s = SETTINGS[key]
     if s.unit == "$":
         return f"${v:,.0f}"
@@ -179,7 +193,7 @@ class SettingsStore:
         self.degen = False
         self.pre_degen: dict = {}
         self.base_pumpportal = cfg.scan.use_pumpportal
-        self.base = {k: _get(cfg, k) for k in [*SETTINGS, "dex"]}   # from config.toml
+        self.base = {k: _get(cfg, k) for k in [*SETTINGS, "dex", "xmode"]}   # from config.toml
         self._load()
 
     # ---- persistence ----
@@ -220,6 +234,13 @@ class SettingsStore:
             self.cfg.scan.allowed_dexes = dexes
             self.overrides["dex"] = _dex_name(dexes)
             return
+        if key == "xmode":
+            v = str(value).strip().lower()
+            if v not in X_MODES:
+                raise ValueError("xmode must be: off, boost or only")
+            self.cfg.scan.x_mode = v
+            self.overrides["xmode"] = v
+            return
         s = SETTINGS[key]
         value = float(value)
         if not (s.lo <= value <= s.hi):
@@ -232,14 +253,14 @@ class SettingsStore:
 
     def set(self, key: str, value) -> str:
         key = key.lower()
-        if key != "dex" and key not in SETTINGS:
+        if key not in ("dex", "xmode") and key not in SETTINGS:
             raise KeyError(key)
         old = _get(self.cfg, key)
         self._apply(key, value)
         if key in FILTER_KEYS:
             self.focus = None          # hand-tuned filters = custom focus
         self._save()
-        label = "Coins from" if key == "dex" else SETTINGS[key].label
+        label = {"dex": "Coins from", "xmode": "X buzz"}.get(key) or SETTINGS[key].label
         return f"{label}: {_fmt(key, old)} → <b>{_fmt(key, _get(self.cfg, key))}</b>"
 
     def degen_on(self) -> str:
@@ -301,6 +322,9 @@ class SettingsStore:
             if k == "dex":
                 self.cfg.scan.allowed_dexes = _parse_dex(v) if v else []
                 continue
+            if k == "xmode":
+                self.cfg.scan.x_mode = v
+                continue
             st = SETTINGS[k]
             raw = int(round(v * 100)) if k in _BPS else v
             setattr(getattr(self.cfg, st.section), st.field, raw)
@@ -315,7 +339,7 @@ class SettingsStore:
     # ---- display ----
     def _line(self, k: str) -> str:
         mark = " ✏️" if k in self.overrides else ""
-        label = "Coins from" if k == "dex" else SETTINGS[k].label
+        label = {"dex": "Coins from", "xmode": "X buzz"}.get(k) or SETTINGS[k].label
         return f"<code>{k:<10}</code> {label}: <b>{_fmt(k, _get(self.cfg, k))}</b>{mark}"
 
     def focus_title(self) -> str:

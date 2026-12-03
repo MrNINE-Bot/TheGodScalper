@@ -28,6 +28,12 @@ class ScanConfig:
     use_pumpportal: bool = False       # live pump.fun launch feed (degen mode)
     max_bonding_progress_pct: float = 100  # don't buy coins further along the curve
     min_bonding_progress_pct: float = 0    # need real SOL in the curve (anti wash-trading)
+    # X / Twitter buzz from J7Tracker: "off", "boost" (buzzed coins get looser
+    # filters) or "only" (buy only coins with buzz)
+    x_mode: str = "off"
+    x_min_buzz: float = 1.0            # 1 = one 10k-follower account; 2 = 100k ...
+    x_min_followers: int = 10_000
+    x_window_min: float = 30
     # e.g. ["pumpfun", "pumpswap"] = pump.fun coins only; empty = any DEX
     allowed_dexes: list[str] = field(default_factory=list)
 

@@ -14,7 +14,10 @@ from .executor import JupiterExecutor, PaperExecutor
 from .portfolio import Portfolio, Position
 from .safety import SafetyChecker
 from .strategy import entry_signal, exit_signal
+import dataclasses
+
 from .pumpfun import PumpLaunches, read_curves
+from .xfeed import J7Feed, XBuzz
 from .sources import GeckoTerminal
 from .settings import PRESETS, SETTINGS, SettingsStore, focus_buttons
 from .telegram import HELP, Telegram, esc
@@ -33,6 +36,7 @@ class Bot:
         self.gecko = (GeckoTerminal() if cfg.scan.use_geckoterminal
                       and cfg.scan.chain == "solana" else None)
         self.launches = PumpLaunches()
+        self.xbuzz = XBuzz(cfg.scan.x_window_min, cfg.scan.x_min_followers)
         self.safety = SafetyChecker(cfg.safety)
         ex = cfg.execution
         if ex.mode == "live":
@@ -61,6 +65,7 @@ class Bot:
         self.lock = threading.Lock()   # guards portfolio reads from the telegram thread
         self.settings = SettingsStore(
             cfg, Path(ex.state_file).with_name("settings_override.json"))
+        self.xfeed = J7Feed(self.xbuzz, Path(ex.state_file).with_name("j7_refresh_token.txt"))
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -88,6 +93,7 @@ class Bot:
         tg.command("settings")(lambda _: self.settings.show())
         tg.command("focus")(self._cmd_focus)
         tg.command("degen")(self._cmd_degen)
+        tg.command("xtrend")(lambda _: self.xtrend_text())
         tg.command("filters")(lambda _: (self.settings.show_filters(), focus_buttons()))
         tg.command("set")(self._cmd_set)
         tg.command("resetsettings")(self._cmd_resetsettings)
@@ -112,10 +118,10 @@ class Bot:
                     "Examples: <code>/set tp 80</code>  <code>/set sl 15</code>  "
                     "<code>/set size 0.05</code>\nSee all names: /settings")
         key, raw = parts[0].lower(), parts[1].rstrip("%").replace("$", "").replace(",", "")
-        if key not in SETTINGS and key != "dex":
+        if key not in SETTINGS and key not in ("dex", "xmode"):
             return f"Unknown setting <code>{esc(key)}</code>. Names: " + ", ".join(
-                f"<code>{k}</code>" for k in [*SETTINGS, "dex"])
-        if key == "dex":
+                f"<code>{k}</code>" for k in [*SETTINGS, "dex", "xmode"])
+        if key in ("dex", "xmode"):
             value = parts[1]
         else:
             try:
@@ -145,6 +151,30 @@ class Bot:
             msg = self.settings.apply_preset(name)
         log.info("focus changed via telegram: %s", name)
         return msg, focus_buttons()
+
+    def xtrend_text(self) -> str:
+        sc = self.cfg.scan
+        lines = [f"<b>🐦 What's hot on X</b> (last {sc.x_window_min:g} min)", self.xfeed.status(),
+                 f"Mode: <b>{esc(sc.x_mode)}</b>  (change: <code>/set xmode boost</code>)"]
+        if not self.xfeed.configured:
+            lines.append("\nSet up J7Tracker first: put your token in "
+                         "<code>j7_refresh_token.txt</code> (see README).")
+            return "\n".join(lines)
+        mints = self.xbuzz.mentioned_mints()[:8]
+        lines.append("\n<b>Coins posted on X</b>")
+        if not mints:
+            lines.append("none yet")
+        for m in mints:
+            snap = self.last_snaps.get(m)
+            sym = snap.symbol if snap else m[:6] + "…"
+            b = self.xbuzz.buzz(m, sym, snap.name if snap else "")
+            mc = f" | mcap ${snap.fdv:,.0f}" if snap and snap.fdv else ""
+            lines.append(f"• {_dex_link(m, sym)} buzz {b.score:.1f}{mc}\n  {esc(b.summary())}")
+        words = self.xbuzz.trending_words()
+        if words:
+            lines.append("\n<b>Trending words</b> (accounts posting it)")
+            lines.append(", ".join(f"{esc(w)} ({n})" for w, n in words))
+        return "\n".join(lines)
 
     def _cmd_degen(self, arg: str):
         a = arg.strip().lower()
@@ -202,6 +232,7 @@ class Bot:
                 f"Trades closed: {s['closed']} | win rate {s['win_rate']:.0f}%",
                 f"Open: {s['open']}/{self.cfg.risk.max_open_positions}",
                 *([self.launches.stats()] if self.cfg.scan.use_pumpportal else []),
+                *([self.xfeed.status()] if self.cfg.scan.x_mode != "off" else []),
                 f"Focus: {self.settings.focus_title()} | TP +{self.cfg.risk.take_profit_pct:g}% "
                 f"SL -{self.cfg.risk.stop_loss_pct:g}% | size {self.cfg.risk.position_size_sol:g} SOL",
             ]
@@ -276,6 +307,7 @@ class Bot:
         if self.tg:
             self.notify("🛑 <b>memebot stopped</b>\n" + self.status_text())
             self.tg.stop()
+        self.xfeed.stop()
 
     def _stop(self, *_):
         log.info("shutdown requested (open positions are kept and resumed next run)")
@@ -283,7 +315,12 @@ class Bot:
         self.wake.set()
 
     def tick(self):
-        candidates, launch_mints = [], []
+        candidates, launch_mints, x_mints = [], [], []
+        sc = self.cfg.scan
+        self.xbuzz.window, self.xbuzz.min_followers = sc.x_window_min * 60, sc.x_min_followers
+        if sc.x_mode != "off":
+            self.xfeed.start()
+            x_mints = self.xbuzz.mentioned_mints()[:60]
         if self.cfg.scan.use_pumpportal:
             self.launches.start()
         else:
@@ -294,7 +331,7 @@ class Bot:
             candidates = self.dex.discover_tokens()
             if self.gecko:
                 candidates += self.gecko.tokens()
-            candidates = list(dict.fromkeys(launch_mints + candidates))   # launches first
+            candidates = list(dict.fromkeys(x_mints + launch_mints + candidates))  # X, launches first
         watch = list(dict.fromkeys(list(self.pf.positions) + candidates))
         snaps = self.dex.best_pairs(watch)
         if launch_mints:
@@ -402,7 +439,24 @@ class Bot:
             snap = snaps.get(token)
             if not snap:
                 continue
-            ok, why = entry_signal(snap, self.cfg.scan)
+            xmode = self.cfg.scan.x_mode
+            buzz = (self.xbuzz.buzz(token, snap.symbol, snap.name)
+                    if xmode != "off" else None)
+            hot_on_x = bool(buzz and buzz.score >= self.cfg.scan.x_min_buzz)
+            if xmode == "only" and not hot_on_x:
+                log.debug("skip %s: no X buzz", snap.symbol)
+                continue
+            scan = self.cfg.scan
+            if xmode == "boost" and hot_on_x:     # viral on X: loosen activity filters
+                scan = dataclasses.replace(
+                    scan, min_buys_m5=scan.min_buys_m5 // 2,
+                    min_volume_h1_usd=scan.min_volume_h1_usd / 2,
+                    min_volume_m5_usd=scan.min_volume_m5_usd / 2,
+                    min_buy_sell_ratio_m5=min(scan.min_buy_sell_ratio_m5, 1.0),
+                    min_price_change_m5=min(scan.min_price_change_m5, 0.0))
+            ok, why = entry_signal(snap, scan)
+            if ok and hot_on_x:
+                why += f" | 🐦 {buzz.summary()} (buzz {buzz.score:.1f})"
             if not ok:
                 log.debug("skip %s: %s", snap.symbol, why)
                 continue

@@ -25,7 +25,12 @@ max_price_change_h1 = 300.0
 max_fdv_usd = 20000000
 quote_tokens = ["SOL"]
 use_geckoterminal = true    # extra coin source: new + trending pools
-allowed_dexes = ["pumpfun", "pumpswap"]   # pump.fun coins only; [] = any DEX
+allowed_dexes = ["pumpfun", "pumpswap"]
+# X buzz via J7Tracker (needs j7_refresh_token.txt): "off", "boost" or "only"
+x_mode = "off"
+x_min_buzz = 1.0
+x_min_followers = 10000
+x_window_min = 30   # pump.fun coins only; [] = any DEX
 
 [safety]
 use_rugcheck = true

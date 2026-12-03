@@ -61,6 +61,28 @@ Maximum-risk sniping of brand-new pump.fun launches:
 Reality check: in testing, new launches often dump 50-90% within seconds, faster than
 any stop loss can react. Use a small buy size.
 
+### 🐦 What's viral on X (J7Tracker)
+Uses the [J7Tracker](https://docs.j7tracker.io) live X feed: posts from the
+accounts J7 tracks (plus your custom accounts), with any contract addresses in them.
+- **Buzz score** per coin: one vote per account, weighted by followers
+  (10k followers = 1, 100k = 2, 1M = 3, +0.5 if verified).
+- **Narrative match**: a coin whose ticker or name is a word several big accounts
+  are posting about right now.
+- `/set xmode boost` makes coins with buzz easier to buy: half the volume and buy
+  requirements, and no minimum 5m pump. `/set xmode only` buys **only** coins with buzz.
+  `/set xminbuzz 2` needs about a 100k-follower account. `/xtrend` shows what's hot.
+
+**Setup** (needs a J7Tracker account, issued via their Discord):
+1. On your computer, open a **private/incognito** window and log in at j7tracker.io.
+2. Press F12 -> Application (Chrome) / Storage (Firefox) -> Cookies ->
+   `https://core.j7tracker.io` -> copy the value of **`__Host-j7_rt`**.
+3. Paste it into a file **`j7_refresh_token.txt`** in the bot folder, then close the
+   private window **without logging out**.
+4. Restart the bot and send `/set xmode boost`.
+
+The bot renews the token by itself and saves each new one to that file. J7 rotates it,
+so don't reuse an old copy, and don't use that login in a browser at the same time.
+
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
    Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.

@@ -29,6 +29,7 @@ class PairSnapshot:
     change_m5: float
     change_h1: float
     created_at_ms: int
+    name: str = ""
 
     @property
     def age_min(self) -> float:
@@ -62,6 +63,7 @@ class PairSnapshot:
             change_m5=float(chg.get("m5") or 0),
             change_h1=float(chg.get("h1") or 0),
             created_at_ms=int(p.get("pairCreatedAt") or 0),
+            name=str(p["baseToken"].get("name") or ""),
         )
 
 
