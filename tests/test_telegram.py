@@ -38,6 +38,7 @@ def make_bot(tmp_path):
     cfg = Config()
     cfg.execution.state_file = str(tmp_path / "s.json")
     cfg.telegram.token, cfg.telegram.chat_id = "TOKEN", "42"
+    cfg.scan.use_geckoterminal = False
     bot = Bot(cfg)
     fake = FakeSession()
     bot.tg.s = fake

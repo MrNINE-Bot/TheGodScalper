@@ -22,6 +22,8 @@ MENU = [  # shown in Telegram's "/" menu
     ("status", "Balance, PnL, open positions"),
     ("positions", "Open positions with live PnL"),
     ("trades", "Last 10 trades"),
+    ("focus", "Choose which coins to trade"),
+    ("filters", "Show coin filters"),
     ("settings", "Show TP, SL, size and filters"),
     ("set", "Change a setting, e.g. /set tp 80"),
     ("pause", "Stop opening new positions"),
@@ -38,7 +40,9 @@ HELP = (
     "/trades - last 10 trades\n"
     "/pause - stop opening new positions\n"
     "/resume - allow new positions again\n"
-    "/closeall - sell every open position now\n"    "/settings - show TP, SL, size and filters\n"
+    "/closeall - sell every open position now\n"    "/focus - choose which coins to trade (buttons)\n"
+    "/filters - show coin filters\n"
+    "/settings - show TP, SL, size and filters\n"
     "/set NAME VALUE - change one, e.g. /set tp 80\n"
     "/resetsettings - undo Telegram changes\n"
     "/help - this message"
@@ -59,7 +63,7 @@ class Telegram:
         # No chat id yet: the first chat that sends /start becomes the owner.
         self.chat_id = str(chat_id) if chat_id else None
         self.s = session or requests.Session()
-        self.outbox: queue.Queue[str | None] = queue.Queue()
+        self.outbox: queue.Queue[tuple | None] = queue.Queue()
         self.handlers: dict[str, Callable[[str], str | None]] = {}
         self.offset = 0
         self._stop = threading.Event()
@@ -77,16 +81,23 @@ class Telegram:
             raise RuntimeError(data.get("description", f"HTTP {r.status_code}"))
         return data["result"]
 
-    def send_now(self, text: str):
-        for chunk in [text[i:i + 4000] for i in range(0, len(text), 4000)] or [""]:
-            self._call("sendMessage", chat_id=self.chat_id, text=chunk,
-                       parse_mode="HTML", disable_web_page_preview=True)
+    def send_now(self, text: str, buttons: list | None = None):
+        """buttons: rows of (label, command) shown under the message."""
+        chunks = [text[i:i + 4000] for i in range(0, len(text), 4000)] or [""]
+        for n, chunk in enumerate(chunks):
+            params = dict(chat_id=self.chat_id, text=chunk, parse_mode="HTML",
+                          disable_web_page_preview=True)
+            if buttons and n == len(chunks) - 1:
+                params["reply_markup"] = {"inline_keyboard": [
+                    [{"text": label, "callback_data": data[:64]} for label, data in row]
+                    for row in buttons]}
+            self._call("sendMessage", **params)
 
     # ---- public ----
-    def send(self, text: str):
+    def send(self, text: str, buttons: list | None = None):
         """Queue a message (non-blocking). Dropped until an owner is linked."""
         if self.chat_id:
-            self.outbox.put(text)
+            self.outbox.put((text, buttons))
 
     def command(self, name: str):
         def deco(fn):
@@ -130,7 +141,7 @@ class Telegram:
                 return
             for attempt in range(3):
                 try:
-                    self.send_now(msg)
+                    self.send_now(*msg)
                     break
                 except Exception as e:
                     log.warning("telegram send failed (%s), retry %d", e, attempt + 1)
@@ -140,7 +151,7 @@ class Telegram:
         while not self._stop.is_set():
             try:
                 updates = self._call("getUpdates", http_timeout=35, timeout=25,
-                                     offset=self.offset, allowed_updates=["message"])
+                                     offset=self.offset, allowed_updates=["message", "callback_query"])
             except Exception as e:
                 log.debug("telegram poll error: %s", e)
                 time.sleep(5)
@@ -150,6 +161,16 @@ class Telegram:
                 self.handle_update(u)
 
     def handle_update(self, u: dict):
+        cq = u.get("callback_query")
+        if cq:   # a button was tapped
+            chat = str(((cq.get("message") or {}).get("chat") or {}).get("id"))
+            try:
+                self._call("answerCallbackQuery", callback_query_id=cq.get("id"))
+            except Exception:
+                pass
+            if self.chat_id and chat == self.chat_id and str(cq.get("data", "")).startswith("/"):
+                self._dispatch(cq["data"])
+            return
         msg = u.get("message") or {}
         sender = str((msg.get("chat") or {}).get("id"))
         if self.chat_id is None and (msg.get("text") or "").startswith("/start"):
@@ -163,8 +184,10 @@ class Telegram:
         if sender != self.chat_id:
             return  # ignore strangers
         text = (msg.get("text") or "").strip()
-        if not text.startswith("/"):
-            return
+        if text.startswith("/"):
+            self._dispatch(text)
+
+    def _dispatch(self, text: str):
         cmd, _, arg = text[1:].partition(" ")
         cmd = cmd.split("@")[0].lower()   # handle /status@MyBot
         fn = self.handlers.get(cmd)
@@ -173,7 +196,9 @@ class Telegram:
         except Exception as e:
             log.exception("command /%s failed", cmd)
             reply = f"⚠️ /{esc(cmd)} failed: {esc(e)}"
-        if reply:
+        if isinstance(reply, tuple):     # (text, buttons)
+            self.send(*reply)
+        elif reply:
             self.send(reply)
 
 

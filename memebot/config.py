@@ -20,8 +20,10 @@ class ScanConfig:
     min_buy_sell_ratio_m5: float = 1.3
     min_price_change_m5: float = 2.0   # % momentum required to enter
     max_price_change_h1: float = 300.0 # skip if already mooned too hard
+    min_fdv_usd: float = 0
     max_fdv_usd: float = 20_000_000
     quote_tokens: list[str] = field(default_factory=lambda: ["SOL"])
+    use_geckoterminal: bool = True     # extra coin source (new/trending pools)
     # e.g. ["pumpfun", "pumpswap"] = pump.fun coins only; empty = any DEX
     allowed_dexes: list[str] = field(default_factory=list)
 

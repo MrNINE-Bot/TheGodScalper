@@ -23,7 +23,8 @@ def entry_signal(p: PairSnapshot, c: ScanConfig) -> tuple[bool, str]:
          f"b/s {p.buy_sell_ratio_m5:.2f} too low"),
         (p.change_m5 >= c.min_price_change_m5, f"5m {p.change_m5:+.1f}% no momentum"),
         (p.change_h1 <= c.max_price_change_h1, f"1h {p.change_h1:+.0f}% overextended"),
-        (0 < p.fdv <= c.max_fdv_usd, "fdv out of range"),
+        (0 < p.fdv and c.min_fdv_usd <= p.fdv <= c.max_fdv_usd,
+         f"mcap ${p.fdv:,.0f} out of range"),
     ]
     for ok, why in checks:
         if not ok:

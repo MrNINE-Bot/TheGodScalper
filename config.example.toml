@@ -24,6 +24,7 @@ min_price_change_m5 = 2.0
 max_price_change_h1 = 300.0
 max_fdv_usd = 20000000
 quote_tokens = ["SOL"]
+use_geckoterminal = true    # extra coin source: new + trending pools
 allowed_dexes = ["pumpfun", "pumpswap"]   # pump.fun coins only; [] = any DEX
 
 [safety]

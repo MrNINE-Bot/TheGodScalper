@@ -14,7 +14,8 @@ from .executor import JupiterExecutor, PaperExecutor
 from .portfolio import Portfolio, Position
 from .safety import SafetyChecker
 from .strategy import entry_signal, exit_signal
-from .settings import SETTINGS, SettingsStore
+from .sources import GeckoTerminal
+from .settings import PRESETS, SETTINGS, SettingsStore, focus_buttons
 from .telegram import HELP, Telegram, esc
 
 log = logging.getLogger("memebot")
@@ -28,6 +29,8 @@ class Bot:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.dex = DexScreener(cfg.scan.chain)
+        self.gecko = (GeckoTerminal() if cfg.scan.use_geckoterminal
+                      and cfg.scan.chain == "solana" else None)
         self.safety = SafetyChecker(cfg.safety)
         ex = cfg.execution
         if ex.mode == "live":
@@ -81,6 +84,8 @@ class Bot:
         tg.command("resume")(self._cmd_resume)
         tg.command("closeall")(self._cmd_closeall)
         tg.command("settings")(lambda _: self.settings.show())
+        tg.command("focus")(self._cmd_focus)
+        tg.command("filters")(lambda _: (self.settings.show_filters(), focus_buttons()))
         tg.command("set")(self._cmd_set)
         tg.command("resetsettings")(self._cmd_resetsettings)
         return tg
@@ -104,13 +109,16 @@ class Bot:
                     "Examples: <code>/set tp 80</code>  <code>/set sl 15</code>  "
                     "<code>/set size 0.05</code>\nSee all names: /settings")
         key, raw = parts[0].lower(), parts[1].rstrip("%").replace("$", "").replace(",", "")
-        if key not in SETTINGS:
+        if key not in SETTINGS and key != "dex":
             return f"Unknown setting <code>{esc(key)}</code>. Names: " + ", ".join(
-                f"<code>{k}</code>" for k in SETTINGS)
-        try:
-            value = float(raw)
-        except ValueError:
-            return f"<code>{esc(parts[1])}</code> is not a number."
+                f"<code>{k}</code>" for k in [*SETTINGS, "dex"])
+        if key == "dex":
+            value = parts[1]
+        else:
+            try:
+                value = float(raw)
+            except ValueError:
+                return f"<code>{esc(parts[1])}</code> is not a number."
         try:
             with self.lock:
                 msg = self.settings.set(key, value)
@@ -118,6 +126,22 @@ class Bot:
             return f"❌ {esc(e)}"
         log.info("setting changed via telegram: %s = %s", key, value)
         return "✅ " + msg + "\nApplies now, also to open positions."
+
+    def _cmd_focus(self, arg: str):
+        name = arg.strip().lower()
+        if not name:
+            lines = [f"<b>🎯 What should the bot trade?</b>  now: "
+                     f"<b>{self.settings.focus_title()}</b>\n"]
+            for p in PRESETS.values():
+                lines.append(f"<b>{p['title']}</b>\n{p['desc']}\n")
+            lines.append("Tap one. TP, SL and buy size stay as they are.")
+            return "\n".join(lines), focus_buttons()
+        if name not in PRESETS:
+            return "Unknown focus. Options: " + ", ".join(PRESETS), focus_buttons()
+        with self.lock:
+            msg = self.settings.apply_preset(name)
+        log.info("focus changed via telegram: %s", name)
+        return msg, focus_buttons()
 
     def _cmd_resetsettings(self, _):
         with self.lock:
@@ -158,6 +182,8 @@ class Bot:
                 f"Realized: {s['realized_sol']:+.4f} SOL | today {self.pf.realized_today():+.4f}",
                 f"Trades closed: {s['closed']} | win rate {s['win_rate']:.0f}%",
                 f"Open: {s['open']}/{self.cfg.risk.max_open_positions}",
+                f"Focus: {self.settings.focus_title()} | TP +{self.cfg.risk.take_profit_pct:g}% "
+                f"SL -{self.cfg.risk.stop_loss_pct:g}% | size {self.cfg.risk.position_size_sol:g} SOL",
             ]
         if positions:
             lines += ["", self.positions_text()]
@@ -237,7 +263,11 @@ class Bot:
         self.wake.set()
 
     def tick(self):
-        candidates = [] if self.close_all_requested else self.dex.discover_tokens()
+        candidates = []
+        if not self.close_all_requested:
+            candidates = self.dex.discover_tokens()
+            if self.gecko:
+                candidates = list(dict.fromkeys(candidates + self.gecko.tokens()))
         watch = list(dict.fromkeys(list(self.pf.positions) + candidates))
         snaps = self.dex.best_pairs(watch)
         self.last_snaps = snaps

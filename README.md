@@ -34,6 +34,18 @@ profit to 80%, `/set sl 15`, `/set size 0.05`, `/set maxopen 2` and so on.
 Changes apply at once (also to open positions) and are saved in
 `settings_override.json`. `/resetsettings` goes back to `config.toml`.
 
+Choose which coins to trade with `/focus` (tap a button):
+| Focus | Trades |
+|---|---|
+| 🚀 New launches | pump.fun coins still on the bonding curve, $8k-70k mcap, heavy buying |
+| 🎓 Just graduated | coins that moved to PumpSwap, $30k-2M mcap, real liquidity |
+| 📈 Momentum | any pump.fun coin pumping hard with high volume |
+| 🛡 Safer | bigger, older coins on any DEX (trades rarely) |
+
+Fine-tune single filters with `/set`, e.g. `/set minfdv 20000`, `/set dex pumpswap`
+(`pumpfun`, `pumpswap`, `pump` = both, `all`). `/filters` shows them.
+Coins come from DexScreener plus GeckoTerminal new/trending pools.
+
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
    Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.
