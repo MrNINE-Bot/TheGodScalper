@@ -93,7 +93,7 @@ def test_default_rule_needs_real_money():
     feed = ChainLaunches("https://api.mainnet-beta.solana.com")
     t0 = time.time() - 240
     busy_but_fake = make_coin(feed, t0, buyers=60, size=0.05)   # lots of wallets, ~3 SOL
-    real = make_coin(feed, t0, buyers=30, size=0.4)             # 12 SOL net in
+    real = make_coin(feed, t0, buyers=45, size=0.3)             # 13.5 SOL net in
     rn = RunnerConfig()
     assert feed.check(feed.coins[busy_but_fake], rn)[1].startswith("net")
     assert feed.check(feed.coins[real], rn)[0]
@@ -109,7 +109,7 @@ def test_runner_mode_toggle_restores(tmp_path):
     st = SettingsStore(cfg, tmp_path / "s.json")
     st.set("tp", 60)
     txt = st.mode_on("runner")
-    assert "RUNNER MODE ON" in txt and st.runner and cfg.risk.take_profit_pct == 150
+    assert "RUNNER MODE ON" in txt and st.runner and cfg.risk.take_profit_pct == 300
     assert st.focus_title() == "🏃 RUNNER"
     st.set("rbuyers", 30)
     assert cfg.runner.min_buyers == 30

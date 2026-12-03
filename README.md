@@ -61,6 +61,48 @@ Maximum-risk sniping of brand-new pump.fun launches:
 Reality check: in testing, new launches often dump 50-90% within seconds, faster than
 any stop loss can react. Use a small buy size.
 
+### 🏃 Runner mode (`/runner on`, `/runner off`)
+Buys fresh pump.fun launches whose first minutes look like the coins that ran.
+The bot streams **every pump.fun launch and trade straight from the Solana chain**
+(RPC `logsSubscribe`, free) and keeps live stats per coin: unique buyers, net SOL
+in, dev buy, snipers, launches by the same dev, bot wallets.
+
+**What runners had in common** (live study of ~2,100 launches, December 2026).
+At 3 minutes old, the coins that went on to 2x+ (to $15k+ mcap) vs the rest:
+
+| at minute 3 | runners | everything else |
+|---|---|---|
+| unique buyers | ~106 | ~4 |
+| net SOL in (buys − sells) | ~+14 SOL | 0 |
+| real money share of volume | ~26% | ~0% |
+| launches by the same dev in 1h | 1 | 3 (serial launchers) |
+
+Coins with lots of wallets but ~0 net SOL are **fake volume** (bots buying and
+selling to each other); they never moved. Dev buy size, snipers and average
+buy size did **not** separate runners once net inflow was required.
+
+**Default rule:** 3-6 min old, ≥ 40 buyers, ≥ 8 SOL net buying, ≥ 10% of volume
+is net buying, bonding curve ≤ 70%, RugCheck OK.
+**Default exits:** TP +300%, SL -30%, trailing 20% after +60%, max 30 min.
+
+Backtest (fees + slippage included, ~5% per round trip):
+
+| | trades | avg per trade | winners |
+|---|---|---|---|
+| buy every launch at 3 min | all | -5% | - |
+| runner rule, study data | 17 | +36% | 47% |
+| runner rule, **fresh data** (2nd study) | 31 | **+10%** | 16% |
+| same, without the net-SOL filter | 55 | +2% | 9% |
+
+So expect **many small losses and a few big winners** (+100-300%). Small sample,
+one afternoon of data: market conditions change; treat it as an edge to test in
+paper mode first, not a promise. Tune with `/set` (`rbuyers`, `rnet`, `rnetshare`,
+`rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`, `ravgbuy`, `rreal`).
+Waits 10 min after start (to learn which wallets are bots) before buying.
+The public RPC drops the stream now and then (the bot reconnects); a free
+Helius/QuickNode RPC (`MEMEBOT_RPC_URL`) is steadier. Re-run the study with
+`tools/runner_study/` (collect → `search.py`).
+
 ### 🐦 What's viral on X (J7Tracker)
 Uses the [J7Tracker](https://docs.j7tracker.io) live X feed: posts from the
 accounts J7 tracks (plus your custom accounts), with any contract addresses in them.

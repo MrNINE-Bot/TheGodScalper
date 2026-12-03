@@ -40,11 +40,16 @@ class ScanConfig:
 
 @dataclass
 class RunnerConfig:
-    """Runner mode: what pump.fun runners had in common in their first minutes
-    (measured from live on-chain data, see README)."""
+    """Runner mode: what pump.fun runners had in common in their first minutes.
+
+    Defaults come from a live on-chain study of ~2,100 launches (see README):
+    the filters that mattered were many buyers AND real net SOL inflow. Dev buy,
+    snipers, serial devs and average buy size did not improve results, so they
+    are off (99) by default but can be tightened with /set.
+    """
     min_age_min: float = 3
-    max_age_min: float = 5
-    min_buyers: int = 20             # unique wallets that bought
+    max_age_min: float = 6
+    min_buyers: int = 40             # unique wallets that bought
     min_real_buyers: int = 0         # ... not counting the dev and bot wallets
     max_dev_buy_sol: float = 99      # big dev buys = dev plans to dump
     max_snipe_sol: float = 99        # SOL bought in the first 3 s (snipers / bundles)

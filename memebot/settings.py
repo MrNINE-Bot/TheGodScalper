@@ -146,8 +146,9 @@ DEGEN: dict = {
 
 # 🏃 Runner mode: buy launches that look like past runners in their first
 # minutes (on-chain stats, see RunnerConfig), ride them longer than degen mode.
+# Exits: runners pay off through a few big winners, so let them run.
 RUNNER: dict = {
-    "tp": 150, "sl": 25, "trail": 25, "trailstart": 40, "maxhold": 30, "exitprogress": 100,
+    "tp": 300, "sl": 30, "trail": 20, "trailstart": 60, "maxhold": 30, "exitprogress": 100,
     "cooldown": 240, "slippage": 15, "interval": 5, "maxprogress": 70,
 }
 MODES = {"degen": DEGEN, "runner": RUNNER}
@@ -335,22 +336,25 @@ class SettingsStore:
             "Watches every new pump.fun launch live on-chain and buys the ones that look like "
             "past runners in their first minutes:\n"
             f"• {rn.min_age_min:g}-{rn.max_age_min:g} min old\n"
-            f"• ≥ {rn.min_buyers} unique buyers, ≥ {rn.min_real_buyers} of them real (not bots/dev)\n"
+            f"• ≥ {rn.min_buyers} unique buyers"
+            f"{f', ≥ {rn.min_real_buyers} of them real (not bots/dev)' if rn.min_real_buyers else ''}\n"
             f"• ≥ {rn.min_net_sol:g} SOL net buying (buys minus sells), ≥ "
             f"{rn.min_net_share:.0%} of volume is real money (skips fake-volume bots)\n"
-            f"• dev bought ≤ {rn.max_dev_buy_sol:g} SOL"
-            f"{', has not sold' if not rn.allow_dev_sold else ''}, "
-            f"≤ {rn.max_dev_launches} launches by this dev in the last hour\n"
-            f"• snipers ≤ {rn.max_snipe_sol:g} SOL in the first 3 s\n"
-            f"• average buy ≤ {rn.max_avg_buy_sol:g} SOL (many small buyers)\n"
-            f"• bonding curve ≤ {self.cfg.scan.max_bonding_progress_pct:g}%, passes RugCheck\n\n"
+            + (f"• dev bought ≤ {rn.max_dev_buy_sol:g} SOL\n" if rn.max_dev_buy_sol < 99 else "")
+            + ("• dev has not sold\n" if not rn.allow_dev_sold else "")
+            + (f"• ≤ {rn.max_dev_launches} launches by this dev in the last hour\n"
+               if rn.max_dev_launches < 99 else "")
+            + (f"• snipers ≤ {rn.max_snipe_sol:g} SOL in the first 3 s\n" if rn.max_snipe_sol < 99 else "")
+            + (f"• average buy ≤ {rn.max_avg_buy_sol:g} SOL\n" if rn.max_avg_buy_sol < 99 else "")
+            + f"• bonding curve ≤ {self.cfg.scan.max_bonding_progress_pct:g}%, passes RugCheck\n\n"
             f"<b>Sells:</b> +{r.take_profit_pct:g}% TP | -{r.stop_loss_pct:g}% SL | "
             f"trail {r.trailing_stop_pct:g}% after +{r.trailing_activate_pct:g}% | "
             f"max {r.max_hold_min:g} min\n"
             f"<b>Buy size:</b> {r.position_size_sol:g} SOL\n\n"
             "Tune with /set (keys starting with r, see /settings). "
             "Off: <code>/runner off</code>.\n"
-            "⚠️ Even coins that look like runners usually die. Use money you can lose.")
+            "⚠️ In testing only ~1 in 6 buys won, but winners ran +100-300%. "
+            "Expect many small losses. Use money you can lose.")
 
     def show_degen(self) -> str:
         r, sc = self.cfg.risk, self.cfg.scan
