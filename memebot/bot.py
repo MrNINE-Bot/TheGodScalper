@@ -14,6 +14,7 @@ from .executor import JupiterExecutor, PaperExecutor
 from .portfolio import Portfolio, Position
 from .safety import SafetyChecker
 from .strategy import entry_signal, exit_signal
+from .settings import SETTINGS, SettingsStore
 from .telegram import HELP, Telegram, esc
 
 log = logging.getLogger("memebot")
@@ -53,6 +54,8 @@ class Bot:
         self.last_summary = time.time()
         self.loss_limit_notified: date | None = None
         self.lock = threading.Lock()   # guards portfolio reads from the telegram thread
+        self.settings = SettingsStore(
+            cfg, Path(ex.state_file).with_name("settings_override.json"))
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -77,6 +80,9 @@ class Bot:
         tg.command("pause")(self._cmd_pause)
         tg.command("resume")(self._cmd_resume)
         tg.command("closeall")(self._cmd_closeall)
+        tg.command("settings")(lambda _: self.settings.show())
+        tg.command("set")(self._cmd_set)
+        tg.command("resetsettings")(self._cmd_resetsettings)
         return tg
 
     def notify(self, text: str):
@@ -90,6 +96,33 @@ class Bot:
     def _cmd_resume(self, _):
         self.paused = False
         return "▶️ Resumed: looking for entries."
+
+    def _cmd_set(self, arg: str):
+        parts = arg.replace("=", " ").split()
+        if len(parts) != 2:
+            return ("Usage: <code>/set NAME VALUE</code>\n"
+                    "Examples: <code>/set tp 80</code>  <code>/set sl 15</code>  "
+                    "<code>/set size 0.05</code>\nSee all names: /settings")
+        key, raw = parts[0].lower(), parts[1].rstrip("%").replace("$", "").replace(",", "")
+        if key not in SETTINGS:
+            return f"Unknown setting <code>{esc(key)}</code>. Names: " + ", ".join(
+                f"<code>{k}</code>" for k in SETTINGS)
+        try:
+            value = float(raw)
+        except ValueError:
+            return f"<code>{esc(parts[1])}</code> is not a number."
+        try:
+            with self.lock:
+                msg = self.settings.set(key, value)
+        except ValueError as e:
+            return f"❌ {esc(e)}"
+        log.info("setting changed via telegram: %s = %s", key, value)
+        return "✅ " + msg + "\nApplies now, also to open positions."
+
+    def _cmd_resetsettings(self, _):
+        with self.lock:
+            n = self.settings.reset()
+        return f"↩️ Reset {n} setting(s) to the values in config.toml.\n\n" + self.settings.show()
 
     def _cmd_closeall(self, _):
         if not self.pf.positions:

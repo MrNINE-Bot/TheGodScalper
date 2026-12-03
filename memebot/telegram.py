@@ -18,6 +18,19 @@ import requests
 log = logging.getLogger(__name__)
 API = "https://api.telegram.org/bot{token}/{method}"
 
+MENU = [  # shown in Telegram's "/" menu
+    ("status", "Balance, PnL, open positions"),
+    ("positions", "Open positions with live PnL"),
+    ("trades", "Last 10 trades"),
+    ("settings", "Show TP, SL, size and filters"),
+    ("set", "Change a setting, e.g. /set tp 80"),
+    ("pause", "Stop opening new positions"),
+    ("resume", "Allow new positions again"),
+    ("closeall", "Sell everything now"),
+    ("resetsettings", "Undo Telegram setting changes"),
+    ("help", "All commands"),
+]
+
 HELP = (
     "<b>memebot commands</b>\n"
     "/status - balance, PnL, open positions\n"
@@ -25,7 +38,9 @@ HELP = (
     "/trades - last 10 trades\n"
     "/pause - stop opening new positions\n"
     "/resume - allow new positions again\n"
-    "/closeall - sell every open position now\n"
+    "/closeall - sell every open position now\n"    "/settings - show TP, SL, size and filters\n"
+    "/set NAME VALUE - change one, e.g. /set tp 80\n"
+    "/resetsettings - undo Telegram changes\n"
     "/help - this message"
 )
 
@@ -82,6 +97,11 @@ class Telegram:
     def start(self):
         try:
             me = self._call("getMe")
+            try:
+                self._call("setMyCommands",
+                           commands=[{"command": c, "description": d} for c, d in MENU])
+            except Exception as e:
+                log.debug("setMyCommands failed: %s", e)
             log.info("telegram connected as @%s", me.get("username"))
             # skip commands sent while offline (unless we still need a /start claim)
             pending = self._call("getUpdates", offset=-1, timeout=0) if self.chat_id else []

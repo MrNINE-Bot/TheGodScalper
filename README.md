@@ -29,6 +29,11 @@ daily loss limit, and a status summary every `summary_min` minutes.
 Commands (accepted only from your chat id): `/status` `/positions` `/trades`
 `/pause` `/resume` `/closeall` `/help`.
 
+Change settings from Telegram: `/settings` lists them, `/set tp 80` sets take
+profit to 80%, `/set sl 15`, `/set size 0.05`, `/set maxopen 2` and so on.
+Changes apply at once (also to open positions) and are saved in
+`settings_override.json`. `/resetsettings` goes back to `config.toml`.
+
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
    Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.
