@@ -59,9 +59,9 @@ SETTINGS: dict[str, Setting] = {
     "slippage":   Setting("execution", "slippage_bps", "Slippage", "%", 0.1, 50),
     "interval":   Setting("scan", "interval_sec", "Scan every", "s", 3, 600, True),
     # X / Twitter buzz (J7Tracker)
-    "xminbuzz":   Setting("scan", "x_min_buzz", "Min X buzz score", "", 0.1, 1000),
+    "xminbuzz":   Setting("scan", "x_min_buzz", "Min buzz score", "", 0.1, 1000),
     "xfollowers": Setting("scan", "x_min_followers", "Count accounts with followers ≥", "", 0, 1e9, True),
-    "xwindow":    Setting("scan", "x_window_min", "X buzz window", "min", 1, 1440),
+    "xwindow":    Setting("scan", "x_window_min", "Buzz window", "min", 1, 1440),
 }
 # slippage is stored in basis points but shown/entered in %
 _BPS = {"slippage"}
@@ -75,8 +75,8 @@ DEX_CHOICES: dict[str, list[str]] = {
 }
 X_MODES = {
     "off": "off",
-    "boost": "boost: X-buzzed coins get easier filters",
-    "only": "only: buy ONLY coins with X buzz",
+    "boost": "boost: coins buzzing on X/pump.fun get easier filters",
+    "only": "only: buy ONLY coins buzzing on X/pump.fun",
 }
 DEX_LABEL = {
     "pumpfun": "pump.fun bonding curve (new)",
@@ -138,7 +138,7 @@ GROUPS = [
     ("💰 Size & risk", ["size", "maxopen", "dailyloss", "cooldown"]),
     ("🔎 Filters", ["dex", "minfdv", "maxfdv", "minliq", "maxliq", "minvol", "minvol5m",
                    "minbuys", "minratio", "min5m", "max1h", "minage", "maxage", "minprogress", "maxprogress"]),
-    ("🐦 X buzz", ["xmode", "xminbuzz", "xfollowers", "xwindow"]),
+    ("🐦 Social buzz (X + pump.fun calls)", ["xmode", "xminbuzz", "xfollowers", "xwindow"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]

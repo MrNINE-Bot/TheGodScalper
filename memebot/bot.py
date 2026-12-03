@@ -17,6 +17,7 @@ from .strategy import entry_signal, exit_signal
 import dataclasses
 
 from .pumpfun import PumpLaunches, read_curves
+from .pumpcalls import PumpCallouts, load_api_key
 from .xfeed import J7Feed, XBuzz
 from .sources import GeckoTerminal
 from .settings import PRESETS, SETTINGS, SettingsStore, focus_buttons
@@ -66,6 +67,8 @@ class Bot:
         self.settings = SettingsStore(
             cfg, Path(ex.state_file).with_name("settings_override.json"))
         self.xfeed = J7Feed(self.xbuzz, Path(ex.state_file).with_name("j7_refresh_token.txt"))
+        self.calls = PumpCallouts(load_api_key(Path(ex.state_file).resolve().parent),
+                                  cfg.scan.x_window_min)
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -154,22 +157,28 @@ class Bot:
 
     def xtrend_text(self) -> str:
         sc = self.cfg.scan
-        lines = [f"<b>🐦 What's hot on X</b> (last {sc.x_window_min:g} min)", self.xfeed.status(),
+        lines = [f"<b>🐦 Social buzz</b> (X + pump.fun, last {sc.x_window_min:g} min)",
+                 self.xfeed.status(), self.calls.status(),
                  f"Mode: <b>{esc(sc.x_mode)}</b>  (change: <code>/set xmode boost</code>)"]
-        if not self.xfeed.configured:
-            lines.append("\nSet up J7Tracker first: put your token in "
-                         "<code>j7_refresh_token.txt</code> (see README).")
+        if not (self.xfeed.configured or self.calls.configured):
+            lines.append("\nSet up J7Tracker (<code>j7_refresh_token.txt</code>) and/or a "
+                         "pump.fun API key (<code>pumpfun_api_key.txt</code>), see README.")
             return "\n".join(lines)
-        mints = self.xbuzz.mentioned_mints()[:8]
-        lines.append("\n<b>Coins posted on X</b>")
-        if not mints:
-            lines.append("none yet")
+        mints = list(dict.fromkeys(self.xbuzz.mentioned_mints() + self.calls.called_mints()))
+        scored = []
         for m in mints:
             snap = self.last_snaps.get(m)
             sym = snap.symbol if snap else m[:6] + "…"
             b = self.xbuzz.buzz(m, sym, snap.name if snap else "")
+            cs, ctxt = self.calls.score(m)
+            scored.append((b.score + cs, m, sym, snap, [t for t in (b.summary(), ctxt) if t]))
+        scored.sort(key=lambda x: -x[0])
+        lines.append("\n<b>Most talked-about coins</b>")
+        if not scored:
+            lines.append("none yet")
+        for score, m, sym, snap, why in scored[:8]:
             mc = f" | mcap ${snap.fdv:,.0f}" if snap and snap.fdv else ""
-            lines.append(f"• {_dex_link(m, sym)} buzz {b.score:.1f}{mc}\n  {esc(b.summary())}")
+            lines.append(f"• {_dex_link(m, sym)} buzz {score:.1f}{mc}\n  {esc(' | '.join(why))}")
         words = self.xbuzz.trending_words()
         if words:
             lines.append("\n<b>Trending words</b> (accounts posting it)")
@@ -232,7 +241,8 @@ class Bot:
                 f"Trades closed: {s['closed']} | win rate {s['win_rate']:.0f}%",
                 f"Open: {s['open']}/{self.cfg.risk.max_open_positions}",
                 *([self.launches.stats()] if self.cfg.scan.use_pumpportal else []),
-                *([self.xfeed.status()] if self.cfg.scan.x_mode != "off" else []),
+                *([self.xfeed.status(), self.calls.status()]
+                  if self.cfg.scan.x_mode != "off" else []),
                 f"Focus: {self.settings.focus_title()} | TP +{self.cfg.risk.take_profit_pct:g}% "
                 f"SL -{self.cfg.risk.stop_loss_pct:g}% | size {self.cfg.risk.position_size_sol:g} SOL",
             ]
@@ -308,6 +318,7 @@ class Bot:
             self.notify("🛑 <b>memebot stopped</b>\n" + self.status_text())
             self.tg.stop()
         self.xfeed.stop()
+        self.calls.stop()
 
     def _stop(self, *_):
         log.info("shutdown requested (open positions are kept and resumed next run)")
@@ -318,9 +329,12 @@ class Bot:
         candidates, launch_mints, x_mints = [], [], []
         sc = self.cfg.scan
         self.xbuzz.window, self.xbuzz.min_followers = sc.x_window_min * 60, sc.x_min_followers
+        self.calls.window = sc.x_window_min * 60
         if sc.x_mode != "off":
             self.xfeed.start()
-            x_mints = self.xbuzz.mentioned_mints()[:60]
+            self.calls.start()
+            x_mints = list(dict.fromkeys(self.xbuzz.mentioned_mints()[:50]
+                                         + self.calls.called_mints()[:40]))
         if self.cfg.scan.use_pumpportal:
             self.launches.start()
         else:
@@ -442,7 +456,9 @@ class Bot:
             xmode = self.cfg.scan.x_mode
             buzz = (self.xbuzz.buzz(token, snap.symbol, snap.name)
                     if xmode != "off" else None)
-            hot_on_x = bool(buzz and buzz.score >= self.cfg.scan.x_min_buzz)
+            call_score, call_txt = (self.calls.score(token) if xmode != "off" else (0.0, ""))
+            social = (buzz.score if buzz else 0.0) + call_score
+            hot_on_x = social >= self.cfg.scan.x_min_buzz
             if xmode == "only" and not hot_on_x:
                 log.debug("skip %s: no X buzz", snap.symbol)
                 continue
@@ -456,7 +472,8 @@ class Bot:
                     min_price_change_m5=min(scan.min_price_change_m5, 0.0))
             ok, why = entry_signal(snap, scan)
             if ok and hot_on_x:
-                why += f" | 🐦 {buzz.summary()} (buzz {buzz.score:.1f})"
+                parts = [p for p in ((buzz.summary() if buzz else ""), call_txt) if p]
+                why += f" | 🐦 {' | '.join(parts)} (buzz {social:.1f})"
             if not ok:
                 log.debug("skip %s: %s", snap.symbol, why)
                 continue

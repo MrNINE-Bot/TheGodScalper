@@ -83,6 +83,24 @@ accounts J7 tracks (plus your custom accounts), with any contract addresses in t
 The bot renews the token by itself and saves each new one to that file. J7 rotates it,
 so don't reuse an old copy, and don't use that login in a browser at the same time.
 
+### 📣 pump.fun callouts (official pump.fun Developer API)
+The official [pump.fun API](https://docs.pump.fun) streams every new **callout**
+(a pump.fun user publicly calling a coin) and ranks callers by how often their
+calls go up. The bot adds this to the same social-buzz score as X:
+- any caller: 0.5; a caller in the 7-day top 100: 1.5 + bonus for their 2x hit rate
+  (30% 2x rate = +1.5); caller who bought at least $50 of the coin: +0.25. One vote per caller.
+- `xmode`, `xminbuzz` and `xwindow` apply to X and callouts together; `/xtrend` shows both.
+
+**Setup** (free, approved automatically when you verify your email):
+1. Go to developers.pump.fun, sign in with your pump.fun account and apply
+   (use case: e.g. "personal trading bot reading callouts").
+2. Verify the email code, then **Create key** and copy it (shown once, starts with `pf_live_`).
+3. Save it as **`pumpfun_api_key.txt`** in the bot folder (or env `MEMEBOT_PUMPFUN_API_KEY`).
+4. Restart the bot and send `/set xmode boost`.
+
+Uses the live stream and one leaderboard page every 30 min (roughly 340 requests/day,
+the free limit is 50,000). The API is read-only: it can't trade.
+
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
    Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.
