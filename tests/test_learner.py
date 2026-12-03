@@ -30,7 +30,7 @@ def test_std_mcap_and_simulate_exits():
 def test_dataset_first_match_and_backtest():
     recs = [rec(10, [60]), rec(10, [0]), rec(1, [60]), rec(10, [60], buyers=5)]
     ds = Dataset(recs)
-    rule = rule_from_cfg(RunnerConfig())            # 40 buyers, net >= 8, 10% share, 3-6 min
+    rule = rule_from_cfg(RunnerConfig(max_speed10_sec=999, max_top3_share=1))            # 40 buyers, net >= 8, 10% share, 3-6 min
     idx, gi = ds.entries(rule)
     assert list(idx) == [0, 1] and all(GRID[g] == 3 for g in gi)
     res = ds.backtest(rule, (100, 30, 20, 60, 30))
