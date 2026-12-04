@@ -110,26 +110,26 @@ Backtest (fees + slippage included, ~5% per round trip):
 | runner rule, **fresh data** (2nd study) | 31 | **+10%** | 16% |
 | same, without the net-SOL filter | 55 | +2% | 9% |
 
-**Five live sessions** (Dec 3-4, ~7,500 launches), rule as the bot trades it
-(70% curve cap), average per trade:
+**Six live sessions** (Dec 3-4, ~9,300 launches), rule as the bot trades it
+(70% curve cap), average per trade. Sessions 5 and 6 were collected after the
+filters were chosen, so they are a fair test:
 
-| | s1 | s2 | s3 | s4 | s5 (fresh) | all |
-|---|---|---|---|---|---|---|
-| without "still being bought" | +46% | +25% | -2% | -5% | | +9% |
-| ≥ 2 buyers in the last minute | +39% | +38% | -1% | -4% | -7% | +10% (79 trades) |
-| **default** (+ price ≤ 20% below its high) | +46% | +35% | +17% | +1% | **+22%** | **+23%** (40 trades, 40% win) |
-| + no wallet over 5 SOL (`rwhale 5`) | +46% | +78% | +38% | +11% | +9% | +34% (28 trades) |
+| | s1 | s2 | s3 | s4 | s5 (fresh) | s6 (fresh) | all |
+|---|---|---|---|---|---|---|---|
+| ≥ 2 buyers in the last minute | +39% | +38% | -1% | -4% | -7% | +3% | +9% (101 trades) |
+| **default** (+ price ≤ 20% below its high) | +46% | +35% | +17% | +1% | **+22%** | **+9%** | **+20%** (52 trades, 35% win) |
+| + no wallet over 5 SOL (`rwhale 5`) | +46% | +78% | +38% | +11% | +9% | -8% | +24% (36 trades) |
 
 **Not dumping** (price no more than 20% below its high at entry) was found on
-sessions 1-4 and then checked on session 5, which it had never seen: it turned
-that session from -7% to +22% and is positive in all five, for any cutoff from
-15% to 25%. So it is **on** by default (`/set rdip 100` turns it off). Buying a
-dip on these coins lost money: the dip usually keeps going.
+sessions 1-4, then passed two fresh sessions it had never seen (-7% → +22%,
++3% → +9%). It is positive in all six, for any cutoff from 15% to 25%, so it is
+**on** by default (`/set rdip 100` turns it off). Buying a dip on these coins
+usually lost money: the dip keeps going.
 
-**Whales** (no single wallet over 5 SOL) looked even better on sessions 1-4,
-but on the fresh session alone it barely helped (-7% to -5%). Together with the
-dip filter it stays positive everywhere, with fewer trades. Still **off** by
-default; try `/set rwhale 5`. "Market cap ≤ 80" also failed the fresh test.
+**Whales** (no single wallet over 5 SOL) looked great on sessions 1-4 but
+failed both fresh sessions (-5% and -10% on its own), so it stays **off**
+(`/set rwhale 5` to try it). "Market cap ≤ 80" and "price rising in the last
+30 s" also failed fresh tests.
 
 Honest picture: rules learned on some sessions and judged on another made far
 less than on their own data (+4% per trade before the dip filter). The clues
