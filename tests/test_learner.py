@@ -86,10 +86,10 @@ def test_learn_command(tmp_path):
     bot, fake = make_bot(tmp_path)
     assert "Not recording" in say(bot, fake, "/learn")
     assert "No suggestion" in say(bot, fake, "/learn apply")
-    bot.learner.suggestion = {"rule": (2, 8, 60, 0, 99, 1, 99, 99, 99, 4, 0.1, 10, 0.3, 0, 2),
+    bot.learner.suggestion = {"rule": (2, 8, 60, 0, 99, 1, 99, 99, 99, 4, 0.1, 10, 0.3, 0, 2, 5),
                               "exits": (200, 30, 20, 60, 30)}
     txt = say(bot, fake, "/learn apply")
-    assert "Applied" in txt and bot.cfg.runner.min_buyers == 60
+    assert "Applied" in txt and bot.cfg.runner.min_buyers == 60 and bot.cfg.runner.max_wallet_sol == 5
     assert "→ <b>1</b>" in say(bot, fake, "/learn auto on") and bot.cfg.runner.learn_auto
 
 

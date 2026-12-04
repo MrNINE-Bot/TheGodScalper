@@ -191,3 +191,21 @@ def test_recent_buyers_filter():
     for _ in range(3):
         feed.handle_event(trade(Pubkey.from_string(m), pk(), 0.2), time.time())
     assert feed.check(c, RunnerConfig(min_recent_buyers=2))[0]
+
+
+def test_whale_filter():
+    feed = ChainLaunches("https://api.mainnet-beta.solana.com")
+    m = make_coin(feed, time.time() - 200, buyers=45, size=0.3, recent=2)
+    c = feed.coins[m]
+    assert feed.check(c, RunnerConfig(max_wallet_sol=5))[0]
+    whale = pk()
+    for _ in range(3):
+        feed.handle_event(trade(Pubkey_from(m), whale, 2.0), time.time())
+    ok, why = feed.check(c, RunnerConfig(max_wallet_sol=5))
+    assert not ok and why == "one wallet bought 6.0 SOL (whale)"
+    assert feed.check(c, RunnerConfig())[0]              # off by default
+
+
+def Pubkey_from(m):
+    from solders.pubkey import Pubkey
+    return Pubkey.from_string(m)

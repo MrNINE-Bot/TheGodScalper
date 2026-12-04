@@ -76,6 +76,7 @@ SETTINGS: dict[str, Setting] = {
     "rspeed":     Setting("runner", "max_speed10_sec", "Runner: 10 buyers within", "s", 1, 999),
     "rtop3":      Setting("runner", "max_top3_share", "Runner: max top-3 wallets' share", "x", 0.01, 1),
     "rlive":      Setting("runner", "min_recent_buyers", "Runner: buyers in the last minute", "", 0, 1000),
+    "rwhale":     Setting("runner", "max_wallet_sol", "Runner: max SOL bought by one wallet", "SOL", 0.1, 99),
     "rsmart":     Setting("runner", "min_smart_wallets", "Runner: min smart wallets early", "", 0, 100, True),
     "rdevsold":   Setting("runner", "allow_dev_sold", "Runner: allow dev sold (1=yes 0=no)", "", 0, 1, True),
     "learnauto":  Setting("runner", "learn_auto", "Learning: auto-apply (1=yes 0=ask)", "", 0, 1, True),
@@ -169,7 +170,7 @@ GROUPS = [
     ("🐦 Social buzz (X + pump.fun calls)", ["xmode", "xminbuzz", "xfollowers", "xwindow"]),
     ("🏃 Runner mode", ["rminage", "rmaxage", "rbuyers", "rreal", "rdevbuy", "rsnipe",
                         "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart",
-                        "rdevsold",
+                        "rlive", "rwhale", "rdevsold",
                         "learnauto", "learnalways"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
@@ -379,6 +380,8 @@ class SettingsStore:
                if rn.min_smart_wallets else "")
             + (f"• ≥ {rn.min_recent_buyers} different buyers in the last minute (still alive)\n"
                if rn.min_recent_buyers else "")
+            + (f"• no wallet bought more than {rn.max_wallet_sol:g} SOL (no whales)\n"
+               if rn.max_wallet_sol < 99 else "")
             + (f"• dev bought ≤ {rn.max_dev_buy_sol:g} SOL\n" if rn.max_dev_buy_sol < 99 else "")
             + ("• dev has not sold\n" if not rn.allow_dev_sold else "")
             + (f"• ≤ {rn.max_dev_launches} launches by this dev in the last hour\n"

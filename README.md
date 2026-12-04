@@ -127,10 +127,18 @@ and two slightly negative. The clues keep picking runners ~12x better than chanc
 hour. Smart wallets pick runners (8% with 2+ early) but did **not** improve
 trading on top of this rule.
 
+**Whales** (newest finding, 4 sessions): if no single wallet had bought more than
+5 SOL by entry time, the rule made money in **every** session (+51% / +33% /
++14% / +21%, all +30% per trade vs +13%). Big single wallets tend to dump on
+the buyers after them. Found on this data, so it is **off** until a fresh
+session confirms it: try it with `/set rwhale 5`. Tuning the sell settings did
+**not** help (settings learned on three sessions did worse on the fourth), so
+the exits stay TP +300% / SL -30% / trail 20% after +60%.
+
 So expect **many small losses and a few big winners** (+100-300%). Small sample,
 one day of data: market conditions change; treat it as an edge to test in
 paper mode first, not a promise. Tune with `/set` (`rbuyers`, `rnet`, `rnetshare`,
-`rspeed`, `rtop3`, `rsmart`, `rlive`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
+`rspeed`, `rtop3`, `rsmart`, `rlive`, `rwhale`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
 `ravgbuy`, `rreal`).
 Waits 10 min after start (to learn which wallets are bots) before buying.
 The public RPC drops the stream now and then (the bot reconnects); a free

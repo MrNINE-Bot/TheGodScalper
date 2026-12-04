@@ -140,6 +140,11 @@ class CoinStats:
         return sum(sorted(self.buy_by.values())[-3:]) / self.buy_sol
 
     @property
+    def whale(self) -> float:
+        """SOL bought by the single biggest buyer (dev included)."""
+        return max(self.buy_by.values(), default=0.0)
+
+    @property
     def ran(self) -> bool:
         return std_mcap(self.max_net_after) >= max(2 * std_mcap(self.net_early), 80)
 
@@ -265,6 +270,8 @@ class ChainLaunches:
         recent = c.buyers_last(60, now)
         if recent < getattr(rn, "min_recent_buyers", 0):
             return False, f"only {recent} buyers in the last minute"
+        if c.whale > getattr(rn, "max_wallet_sol", 99):
+            return False, f"one wallet bought {c.whale:.1f} SOL (whale)"
         if c.speed10 > rn.max_speed10_sec:
             return False, ("never got 10 buyers" if c.speed10 >= 999
                            else f"10 buyers took {c.speed10:.0f}s")
