@@ -19,6 +19,8 @@ import time
 from collections import Counter, deque
 from dataclasses import dataclass, field
 
+from .solkeys import b58encode
+
 log = logging.getLogger(__name__)
 
 PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
@@ -89,8 +91,7 @@ class SmartWallets:
 
 
 def _pk(b: bytes) -> str:
-    from solders.pubkey import Pubkey
-    return str(Pubkey.from_bytes(b))
+    return b58encode(b)
 
 
 def _rstr(b: bytes, o: int) -> tuple[str, int]:

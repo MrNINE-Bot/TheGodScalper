@@ -37,10 +37,9 @@ class Curve:
 
 
 def curve_address(mint: str) -> str:
-    from solders.pubkey import Pubkey
-    pda, _ = Pubkey.find_program_address(
-        [b"bonding-curve", bytes(Pubkey.from_string(mint))], Pubkey.from_string(PUMP_PROGRAM))
-    return str(pda)
+    from .solkeys import b58decode, b58encode, find_program_address
+    pda, _ = find_program_address([b"bonding-curve", b58decode(mint)], b58decode(PUMP_PROGRAM))
+    return b58encode(pda)
 
 
 def decode_curve(raw: bytes) -> Curve | None:

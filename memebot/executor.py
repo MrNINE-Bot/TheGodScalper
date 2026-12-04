@@ -41,13 +41,9 @@ class PaperExecutor:
 
 def load_keypair(secret: str):
     """Accept a Phantom-style base58 key or a Solana CLI / Solflare [1,2,...] array."""
-    import json
-    from solders.keypair import Keypair
-    secret = secret.strip()
+    from .solkeys import load_keypair as _load
     try:
-        if secret.startswith("["):
-            return Keypair.from_bytes(bytes(json.loads(secret)))
-        return Keypair.from_base58_string(secret)
+        return _load(secret)
     except Exception:
         # never echo the secret itself
         raise SystemExit("Wallet private key is not valid. Paste the PRIVATE key "
@@ -55,10 +51,9 @@ def load_keypair(secret: str):
 
 
 class JupiterExecutor:
-    """Real swaps. Requires `solders` and MEMEBOT_PRIVATE_KEY (base58)."""
+    """Real swaps. Requires MEMEBOT_PRIVATE_KEY (base58). Pure Python signing (memebot.solkeys)."""
 
     def __init__(self, cfg: ExecConfig, private_key_b58: str):
-        from solders.keypair import Keypair  # lazy: only needed for live
         self.cfg = cfg
         self.kp = load_keypair(private_key_b58)
         self.pubkey = str(self.kp.pubkey())
@@ -103,7 +98,7 @@ class JupiterExecutor:
         return False
 
     def _swap(self, in_mint: str, out_mint: str, amount_raw: int) -> tuple[dict, str]:
-        from solders.transaction import VersionedTransaction
+        from .solkeys import sign_transaction
         q = self.s.get(f"{self.cfg.jupiter_base}/quote", params={
             "inputMint": in_mint, "outputMint": out_mint, "amount": str(amount_raw),
             "slippageBps": self.cfg.slippage_bps}, timeout=15)
@@ -117,10 +112,9 @@ class JupiterExecutor:
             "prioritizationFeeLamports": self.cfg.priority_fee_lamports,
         }, timeout=15)
         sw.raise_for_status()
-        raw_tx = VersionedTransaction.from_bytes(base64.b64decode(sw.json()["swapTransaction"]))
-        signed = VersionedTransaction(raw_tx.message, [self.kp])
+        signed = sign_transaction(base64.b64decode(sw.json()["swapTransaction"]), self.kp)
         sig = self._rpc("sendTransaction", [
-            base64.b64encode(bytes(signed)).decode(),
+            base64.b64encode(signed).decode(),
             {"encoding": "base64", "skipPreflight": False, "maxRetries": 3}])
         if not self._confirm(sig):
             raise RuntimeError(f"tx {sig} not confirmed in time")

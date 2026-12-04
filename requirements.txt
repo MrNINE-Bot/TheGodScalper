@@ -1,5 +1,4 @@
 requests>=2.31
 websocket-client>=1.6
-solders>=0.21
 python-socketio[client]>=5
 numpy

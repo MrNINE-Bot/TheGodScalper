@@ -266,3 +266,10 @@ The bot only runs while the phone is on, online and Termux is open. Use a server
 Most memecoins go to zero. Rugs, honeypots, sandwich/MEV bots and slippage
 will eat edge that looks good on paper. Paper results overstate live results.
 Run paper mode for a while before risking anything. Nothing here is financial advice.
+
+## Troubleshooting
+- **"DLL load failed ... An Application Control policy has blocked this file"** (Windows):
+  Windows Smart App Control / Application Control blocks unsigned compiled add-ons.
+  The bot no longer needs any for trading: wallet keys and transaction signing are
+  plain Python (`memebot/solkeys.py`). Download the latest version and start it again.
+  If numpy is also blocked, everything still runs except `/learn`.

@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest
+solders>=0.21   # tests only: checks memebot/solkeys.py against it

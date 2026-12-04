@@ -306,6 +306,12 @@ class RunnerLearner:
             self.last_report = (f"📚 Collecting data: {len(recs)}/{self.min_coins} coins recorded "
                                 "(need more before learning).")
             return self.last_report
+        try:
+            import numpy  # noqa: F401  (compiled; some Windows security settings block it)
+        except ImportError as e:
+            self.last_report = ("📚 Learning needs numpy, which could not load on this PC "
+                                f"({e}). Runner mode still trades; only /learn is off.")
+            return self.last_report
         cut = int(len(recs) * 0.65)
         if max_progress is None:
             max_progress = self.progress_source() if self.progress_source else 100
