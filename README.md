@@ -81,7 +81,7 @@ Coins with lots of wallets but ~0 net SOL are **fake volume** (bots buying and
 selling to each other); they never moved. Dev buy size, snipers and average
 buy size did **not** separate runners once net inflow was required.
 
-Two more clues held up in all three sessions (checked only on coins they weren't
+Two more clues held up in all sessions (checked only on coins they weren't
 learned from; normally 0.5% of launches run):
 
 | clue | runners among those coins |
@@ -97,6 +97,7 @@ requires one, off by default until it has seen more runners.
 
 **Default rule:** 3-6 min old, ≥ 40 buyers, ≥ 8 SOL net buying, ≥ 10% of volume
 is net buying, 10 buyers within 10 s, top 3 wallets ≤ 40% of buying,
+≥ 2 different buyers in the last minute,
 bonding curve ≤ 70%, RugCheck OK.
 **Default exits:** TP +300%, SL -30%, trailing 20% after +60%, max 30 min.
 
@@ -108,20 +109,26 @@ Backtest (fees + slippage included, ~5% per round trip):
 | runner rule, study data | 17 | +36% | 47% |
 | runner rule, **fresh data** (2nd study) | 31 | **+10%** | 16% |
 | same, without the net-SOL filter | 55 | +2% | 9% |
-| **current rule** (with speed + top-3 + the bot's 70% curve cap), session 1 / 2 / 3 | 9 / 19 / 30 | +55% / +25% / **-2%** | 34% overall |
-| same, all three sessions together | 58 | +16% | 34% |
-| + ≥ 2 buyers in the last minute (`/set rlive 2`) | 41 | +27% | 46% |
 
-The third session was a choppy market: roughly break-even there (more
-stop-losses, fewer big winners), even though the clues still picked runners
-10x better than chance. Picking runners ≠ always profiting. Without the 70%
-curve cap results are much worse: coins that already ran most of the way by
-minute 3 are late entries. "Still being bought in the last minute" helped in
-all three sessions but was found on this same data, so it stays **off** until
-a fresh session confirms it (the learner can switch it on).
+**Four live sessions** (Dec 3, ~6,300 launches), rule as the bot trades it
+(70% curve cap), average per trade:
+
+| | session 1 | session 2 | session 3 | session 4 | all |
+|---|---|---|---|---|---|
+| without "still being bought" | +46% | +25% | -2% | -5% | +9% (75 trades, 29% win) |
+| **default** (≥ 2 buyers in the last minute) | +46% | +38% | -1% | -4% | **+13%** (62 trades, 35% win) |
+
+The "still being bought" filter helped in all four sessions and was picked by
+every leave-one-session-out test, so it is **on** by default (`/set rlive 0` to
+turn it off). Honest picture: rules learned on three sessions and judged on the
+fourth made **+4% per trade** on average; two sessions were strongly positive
+and two slightly negative. The clues keep picking runners ~12x better than chance
+(6.1% vs 0.5%), but whether that turns into profit depends on the market that
+hour. Smart wallets pick runners (8% with 2+ early) but did **not** improve
+trading on top of this rule.
 
 So expect **many small losses and a few big winners** (+100-300%). Small sample,
-one afternoon of data: market conditions change; treat it as an edge to test in
+one day of data: market conditions change; treat it as an edge to test in
 paper mode first, not a promise. Tune with `/set` (`rbuyers`, `rnet`, `rnetshare`,
 `rspeed`, `rtop3`, `rsmart`, `rlive`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
 `ravgbuy`, `rreal`).

@@ -29,11 +29,12 @@ def trade(mint, user, sol, buy=True):
 
 STRICT = RunnerConfig(min_age_min=1.5, max_age_min=6, min_buyers=20, min_real_buyers=5,
                       max_dev_buy_sol=0.5, max_snipe_sol=0.5, max_dev_launches=2,
-                      max_avg_buy_sol=0.15, min_net_sol=0, min_net_share=0, allow_dev_sold=False)
+                      max_avg_buy_sol=0.15, min_net_sol=0, min_net_share=0, allow_dev_sold=False,
+                      min_recent_buyers=0)
 
 
 def make_coin(feed, now, buyers=25, dev_buy=0.1, snipe=0.0, dev_sells=False, size=0.05,
-              start=2, gap=0.5):
+              start=2, gap=0.5, recent=0):
     mint, curve, dev = pk(), pk(), pk()
     feed.handle_event(create(mint, curve, dev), now)
     feed.handle_event(trade(mint, dev, dev_buy), now)
@@ -42,6 +43,8 @@ def make_coin(feed, now, buyers=25, dev_buy=0.1, snipe=0.0, dev_sells=False, siz
     for i in range(buyers):
         feed.handle_event(trade(mint, pk(), size), now + start + i * gap)
     feed.handle_event(trade(mint, pk(), 0.02, buy=False), now + 60)
+    for _ in range(recent):                  # still being bought right now
+        feed.handle_event(trade(mint, pk(), size), time.time())
     if dev_sells:
         feed.handle_event(trade(mint, dev, 0.05, buy=False), now + 70)
     return str(mint)
@@ -93,13 +96,13 @@ def test_bots_and_serial_devs_do_not_count():
 def test_default_rule_needs_real_money():
     feed = ChainLaunches("https://api.mainnet-beta.solana.com")
     t0 = time.time() - 240
-    busy_but_fake = make_coin(feed, t0, buyers=60, size=0.05)   # lots of wallets, ~3 SOL
-    real = make_coin(feed, t0, buyers=45, size=0.3)             # 13.5 SOL net in
+    busy_but_fake = make_coin(feed, t0, buyers=60, size=0.05, recent=2)  # lots of wallets, ~3 SOL
+    real = make_coin(feed, t0, buyers=45, size=0.3, recent=2)            # 14 SOL net in
     rn = RunnerConfig()
     assert feed.check(feed.coins[busy_but_fake], rn)[1].startswith("net")
     assert feed.check(feed.coins[real], rn)[0]
     # wash trading: big buys matched by big sells -> tiny net share
-    wash = make_coin(feed, t0, buyers=30, size=0.4)
+    wash = make_coin(feed, t0, buyers=30, size=0.4, recent=2)
     c = feed.coins[wash]
     c.sell_sol += 11.5                       # net 0.6 of 12.1 SOL bought = 5%
     assert not feed.check(c, RunnerConfig(min_net_sol=0))[0]
@@ -151,9 +154,9 @@ def test_speed_concentration_and_smart_wallets(tmp_path):
     fast = make_coin(feed, t0 - 30, buyers=45, size=0.3, start=30, gap=1)  # slow: from second 30
     c = feed.coins[fast]
     assert 30 <= c.speed10 <= 40 and c.top3_share < 0.2
-    rn = RunnerConfig(max_speed10_sec=10)
+    rn = RunnerConfig(max_speed10_sec=10, min_recent_buyers=0)
     assert feed.check(c, rn)[1].startswith("10 buyers took")
-    rn = RunnerConfig(max_speed10_sec=999, max_top3_share=0.05)
+    rn = RunnerConfig(max_speed10_sec=999, max_top3_share=0.05, min_recent_buyers=0)
     assert "top 3" in feed.check(c, rn)[1]
     # smart wallets: early buyers of a coin that ran get credit when it's pruned
     early = sorted(c.early)[:3]
@@ -166,7 +169,7 @@ def test_speed_concentration_and_smart_wallets(tmp_path):
     assert again.smart.known() >= 3
     # a new coin where a smart wallet buys early
     from solders.pubkey import Pubkey
-    m2 = make_coin(again, time.time() - 200, buyers=45, size=0.3)
+    m2 = make_coin(again, time.time() - 200, buyers=45, size=0.3, recent=2)
     c2 = again.coins[m2]
     c2.early.add(early[0])
     assert again.smart.count(c2.early) == 1
@@ -181,9 +184,10 @@ def test_recent_buyers_filter():
     now = time.time()
     m = make_coin(feed, now - 200, buyers=45, size=0.3)     # all buying happened in the first 25 s
     c = feed.coins[m]
-    assert feed.check(c, RunnerConfig())[0]
+    assert feed.check(c, RunnerConfig(min_recent_buyers=0))[0]
     ok, why = feed.check(c, RunnerConfig(min_recent_buyers=2))
     assert not ok and why == "only 0 buyers in the last minute"
+    assert not feed.check(c, RunnerConfig())[0]        # on by default
     for _ in range(3):
         feed.handle_event(trade(Pubkey.from_string(m), pk(), 0.2), time.time())
     assert feed.check(c, RunnerConfig(min_recent_buyers=2))[0]
