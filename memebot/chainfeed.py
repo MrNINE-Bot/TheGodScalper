@@ -126,6 +126,7 @@ class CoinStats:
     early: set = field(default_factory=set)          # non-dev buyers in the first 2 min
     net_early: float = 0.0                           # net SOL at minute 2
     max_net_after: float = 0.0                       # highest net SOL after minute 2
+    peak_net: float = 0.0                            # highest net SOL so far (price high)
 
     @property
     def speed10(self) -> float:
@@ -143,6 +144,11 @@ class CoinStats:
     def whale(self) -> float:
         """SOL bought by the single biggest buyer (dev included)."""
         return max(self.buy_by.values(), default=0.0)
+
+    @property
+    def dip_pct(self) -> float:
+        """How far the price is below its high so far, in % (0 = at the high)."""
+        return max(0.0, (1 - std_mcap(self.net_sol) / std_mcap(self.peak_net)) * 100)
 
     @property
     def ran(self) -> bool:
@@ -228,6 +234,7 @@ class ChainLaunches:
                     c.sellers.add(user)
                     if user == c.dev:
                         c.dev_sold = True
+                c.peak_net = max(c.peak_net, c.net_sol)
                 if now - c.created <= EARLY_SEC:
                     c.net_early = c.net_sol
                 else:
@@ -272,6 +279,8 @@ class ChainLaunches:
             return False, f"only {recent} buyers in the last minute"
         if c.whale > getattr(rn, "max_wallet_sol", 99):
             return False, f"one wallet bought {c.whale:.1f} SOL (whale)"
+        if c.dip_pct > getattr(rn, "max_dip_pct", 100):
+            return False, f"price {c.dip_pct:.0f}% below its high (dumping)"
         if c.speed10 > rn.max_speed10_sec:
             return False, ("never got 10 buyers" if c.speed10 >= 999
                            else f"10 buyers took {c.speed10:.0f}s")

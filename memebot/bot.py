@@ -251,7 +251,7 @@ class Bot:
         self.learner.suggestion = None
         log.warning("applied learned runner rule: %s", vals)
         return ("✅ <b>Applied the learned rule.</b>\n"
-                f"Buy: {esc(describe_rule(tuple(vals[k] for k in RULE_KEYS)))}\n"
+                f"Buy: {esc(describe_rule(tuple(vals[k] for k in RULE_KEYS if k in vals)))}\n"
                 f"Sell: {esc(describe_exits(tuple(vals[k] for k in EXIT_KEYS)))}\n"
                 f"Changed: {', '.join(changed) or 'nothing'}")
 

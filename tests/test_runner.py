@@ -209,3 +209,15 @@ def test_whale_filter():
 def Pubkey_from(m):
     from solders.pubkey import Pubkey
     return Pubkey.from_string(m)
+
+
+def test_dip_filter():
+    feed = ChainLaunches("https://api.mainnet-beta.solana.com")
+    m = make_coin(feed, time.time() - 200, buyers=45, size=0.3, recent=2)
+    c = feed.coins[m]
+    assert c.dip_pct < 1 and feed.check(c, RunnerConfig())[0]
+    feed.handle_event(trade(Pubkey_from(m), pk(), 5.0, buy=False), time.time())
+    assert c.dip_pct > 20                                  # big sell: price well below its high
+    ok, why = feed.check(c, RunnerConfig())               # on by default (20%)
+    assert not ok and "below its high" in why
+    assert feed.check(c, RunnerConfig(max_dip_pct=100))[0]

@@ -97,7 +97,7 @@ requires one, off by default until it has seen more runners.
 
 **Default rule:** 3-6 min old, ≥ 40 buyers, ≥ 8 SOL net buying, ≥ 10% of volume
 is net buying, 10 buyers within 10 s, top 3 wallets ≤ 40% of buying,
-≥ 2 different buyers in the last minute,
+≥ 2 different buyers in the last minute, price no more than 20% below its high,
 bonding curve ≤ 70%, RugCheck OK.
 **Default exits:** TP +300%, SL -30%, trailing 20% after +60%, max 30 min.
 
@@ -110,35 +110,38 @@ Backtest (fees + slippage included, ~5% per round trip):
 | runner rule, **fresh data** (2nd study) | 31 | **+10%** | 16% |
 | same, without the net-SOL filter | 55 | +2% | 9% |
 
-**Four live sessions** (Dec 3, ~6,300 launches), rule as the bot trades it
+**Five live sessions** (Dec 3-4, ~7,500 launches), rule as the bot trades it
 (70% curve cap), average per trade:
 
-| | session 1 | session 2 | session 3 | session 4 | all |
-|---|---|---|---|---|---|
-| without "still being bought" | +46% | +25% | -2% | -5% | +9% (75 trades, 29% win) |
-| **default** (≥ 2 buyers in the last minute) | +46% | +38% | -1% | -4% | **+13%** (62 trades, 35% win) |
+| | s1 | s2 | s3 | s4 | s5 (fresh) | all |
+|---|---|---|---|---|---|---|
+| without "still being bought" | +46% | +25% | -2% | -5% | | +9% |
+| ≥ 2 buyers in the last minute | +39% | +38% | -1% | -4% | -7% | +10% (79 trades) |
+| **default** (+ price ≤ 20% below its high) | +46% | +35% | +17% | +1% | **+22%** | **+23%** (40 trades, 40% win) |
+| + no wallet over 5 SOL (`rwhale 5`) | +46% | +78% | +38% | +11% | +9% | +34% (28 trades) |
 
-The "still being bought" filter helped in all four sessions and was picked by
-every leave-one-session-out test, so it is **on** by default (`/set rlive 0` to
-turn it off). Honest picture: rules learned on three sessions and judged on the
-fourth made **+4% per trade** on average; two sessions were strongly positive
-and two slightly negative. The clues keep picking runners ~12x better than chance
-(6.1% vs 0.5%), but whether that turns into profit depends on the market that
-hour. Smart wallets pick runners (8% with 2+ early) but did **not** improve
-trading on top of this rule.
+**Not dumping** (price no more than 20% below its high at entry) was found on
+sessions 1-4 and then checked on session 5, which it had never seen: it turned
+that session from -7% to +22% and is positive in all five, for any cutoff from
+15% to 25%. So it is **on** by default (`/set rdip 100` turns it off). Buying a
+dip on these coins lost money: the dip usually keeps going.
 
-**Whales** (newest finding, 4 sessions): if no single wallet had bought more than
-5 SOL by entry time, the rule made money in **every** session (+51% / +33% /
-+14% / +21%, all +30% per trade vs +13%). Big single wallets tend to dump on
-the buyers after them. Found on this data, so it is **off** until a fresh
-session confirms it: try it with `/set rwhale 5`. Tuning the sell settings did
-**not** help (settings learned on three sessions did worse on the fourth), so
-the exits stay TP +300% / SL -30% / trail 20% after +60%.
+**Whales** (no single wallet over 5 SOL) looked even better on sessions 1-4,
+but on the fresh session alone it barely helped (-7% to -5%). Together with the
+dip filter it stays positive everywhere, with fewer trades. Still **off** by
+default; try `/set rwhale 5`. "Market cap ≤ 80" also failed the fresh test.
+
+Honest picture: rules learned on some sessions and judged on another made far
+less than on their own data (+4% per trade before the dip filter). The clues
+pick runners ~12x better than chance (6.1% vs 0.5%), but profit depends on the
+market that hour. Smart wallets pick runners (8% with 2+ early) but did **not**
+improve trading on top of this rule. Tuning the sell settings did **not** help,
+so the exits stay TP +300% / SL -30% / trail 20% after +60%.
 
 So expect **many small losses and a few big winners** (+100-300%). Small sample,
 one day of data: market conditions change; treat it as an edge to test in
 paper mode first, not a promise. Tune with `/set` (`rbuyers`, `rnet`, `rnetshare`,
-`rspeed`, `rtop3`, `rsmart`, `rlive`, `rwhale`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
+`rspeed`, `rtop3`, `rsmart`, `rlive`, `rdip`, `rwhale`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
 `ravgbuy`, `rreal`).
 Waits 10 min after start (to learn which wallets are bots) before buying.
 The public RPC drops the stream now and then (the bot reconnects); a free

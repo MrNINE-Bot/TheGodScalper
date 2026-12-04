@@ -27,20 +27,21 @@ log = logging.getLogger(__name__)
 
 GRID = [1 + 0.25 * i for i in range(29)]          # 1.0 ... 8.0 minutes
 FEATS = ["buyers", "real", "devbuy", "devsold", "snipe", "devlaunch", "avgbuy", "net", "netshare",
-         "speed10", "top3", "smart", "live60", "whale"]
-FEAT_DEFAULTS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 1, 0, 999, 0]  # for records made by older versions
+         "speed10", "top3", "smart", "live60", "whale", "dip"]
+FEAT_DEFAULTS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 1, 0, 999, 0, 0]  # for records made by older versions
 TRACK_MIN = 45
 MIN_BUYERS_TO_KEEP = 20
 COST = 5.0                                         # % per round trip (fees + slippage)
 KEEP_DAYS = 7
 
 # rule = (minage, maxage, buyers, real, devbuy, devsold_ok, snipe, devlaunch, avgbuy, net,
-#         netshare, speed10, top3, smart, recent buyers in the last 60 s, biggest wallet SOL)
+#         netshare, speed10, top3, smart, recent buyers in the last 60 s, biggest wallet SOL,
+#         max % below the price high)
 RULE_KEYS = ["rminage", "rmaxage", "rbuyers", "rreal", "rdevbuy", "rdevsold", "rsnipe",
-             "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart", "rlive", "rwhale"]
+             "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart", "rlive", "rwhale", "rdip"]
 RULE_GRID = list(itertools.product(
     [1.5, 2, 3], [4, 6], [20, 40, 80], [0, 10], [99], [0, 1], [99], [1, 99], [99],
-    [-99, 2, 4, 8, 15], [-99, 0.1, 0.25], [5, 10, 999], [0.3, 0.4, 1], [0, 1], [0, 2], [5, 99]))
+    [-99, 2, 4, 8, 15], [-99, 0.1, 0.25], [5, 10, 999], [0.3, 0.4, 1], [0, 1], [0, 2], [5, 99], [20, 100]))
 # exits = (tp, sl, trail, trailstart, maxhold)
 EXIT_KEYS = ["tp", "sl", "trail", "trailstart", "maxhold"]
 EXIT_GRID = list(itertools.product([100, 200, 300, 500], [20, 30, 40], [15, 20, 30], [30, 60, 100],
@@ -63,7 +64,7 @@ def rule_from_cfg(rn) -> tuple:
             int(rn.allow_dev_sold), rn.max_snipe_sol, rn.max_dev_launches, rn.max_avg_buy_sol,
             rn.min_net_sol, rn.min_net_share, rn.max_speed10_sec, rn.max_top3_share,
             rn.min_smart_wallets, getattr(rn, "min_recent_buyers", 0),
-            getattr(rn, "max_wallet_sol", 99))
+            getattr(rn, "max_wallet_sol", 99), getattr(rn, "max_dip_pct", 100))
 
 
 def describe_rule(rule: tuple) -> str:
@@ -71,11 +72,14 @@ def describe_rule(rule: tuple) -> str:
      speed, top3, smart, *rest) = rule
     live = rest[0] if rest else 0
     whale = rest[1] if len(rest) > 1 else 99
+    dip = rest[2] if len(rest) > 2 else 100
     parts = [f"{minage:g}-{maxage:g} min old", f"≥{buyers:g} buyers"]
     if whale < 99:
         parts.append(f"no wallet bought >{whale:g} SOL")
     if live > 0:
         parts.append(f"≥{live:g} buyers in the last minute")
+    if dip < 100:
+        parts.append(f"price ≤{dip:g}% below its high")
     if speed < 999:
         parts.append(f"10 buyers within {speed:g}s")
     if top3 < 1:
@@ -157,12 +161,14 @@ class Dataset:
          speed, top3, smart, *rest) = rule
         live = rest[0] if rest else 0
         whale = rest[1] if len(rest) > 1 else 99
+        dip = rest[2] if len(rest) > 2 else 100
         with np.errstate(invalid="ignore"):
             m = ((F[:, 0] >= buyers) & (F[:, 1] >= real) & (F[:, 2] <= devbuy)
                  & ((F[:, 3] == 0) | bool(devsold)) & (F[:, 4] <= snipe) & (F[:, 5] <= devlaunch)
                  & (F[:, 6] <= avgbuy) & (F[:, 7] >= net) & (F[:, 8] >= share)
                  & (F[:, 9] <= speed) & (F[:, 10] <= top3) & (F[:, 11] >= smart)
-                 & (F[:, 12] >= live) & (F[:, 13] <= whale) & (F[:, 7] <= self.max_net))
+                 & (F[:, 12] >= live) & (F[:, 13] <= whale) & (F[:, 14] <= dip)
+                 & (F[:, 7] <= self.max_net))
         m &= ((self.times >= minage) & (self.times <= maxage))[None, :]
         hit = m.any(1)
         return np.nonzero(hit)[0], m.argmax(1)[hit]
@@ -238,7 +244,8 @@ class RunnerLearner:
         return [len(c.buyers), ch.real_buyers(c), round(c.dev_buy, 4), int(c.dev_sold),
                 round(c.snipe_sol, 4), ch.dev_launch_count(c.dev), round(c.avg_buy, 4),
                 round(c.net_sol, 4), round(share, 4), round(c.speed10, 1), round(c.top3_share, 3),
-                ch.smart.count(c.early - {c.dev}), c.buyers_last(60), round(c.whale, 3)]
+                ch.smart.count(c.early - {c.dev}), c.buyers_last(60), round(c.whale, 3),
+                round(c.dip_pct, 1)]
 
     def observe(self, now: float | None = None):
         """Sample every tracked coin. Call every few seconds."""

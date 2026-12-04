@@ -63,6 +63,7 @@ class RunnerConfig:
     min_smart_wallets: int = 0       # early buyers that bought early into past runners
     min_recent_buyers: int = 2       # different wallets buying in the last 60 s (still alive)
     max_wallet_sol: float = 99       # biggest single wallet's total buys (whales dump); 99 = off
+    max_dip_pct: float = 20          # skip if price is more than this % below its high; 100 = off
     learn_auto: bool = False         # apply better rules found by the learner automatically
     learn_always: bool = False       # keep the chain feed + learning on outside runner mode
 
