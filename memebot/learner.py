@@ -113,7 +113,7 @@ def describe_exits(ex: tuple) -> str:
 # ---------------------------------------------------------------------------
 # Replay
 # ---------------------------------------------------------------------------
-def simulate(path: list, entry_min: float, ex: tuple) -> float:
+def simulate(path: list, entry_min: float, ex: tuple, cost: float = COST) -> float:
     """% P&L buying at entry_min on a recorded [(minute, net_sol), ...] path."""
     tp, sl, trail, trailstart, hold = ex
     times = [p[0] for p in path]
@@ -127,21 +127,22 @@ def simulate(path: list, entry_min: float, ex: tuple) -> float:
         last, peak = p, max(peak, p)
         r = (p / entry - 1) * 100
         if r <= -sl:
-            return -sl - 5 - COST                    # stops slip on dumps
+            return -sl - 5 - cost                    # stops slip on dumps
         if r >= tp:
-            return tp - COST
+            return tp - cost
         if (peak / entry - 1) * 100 >= trailstart and (p / peak - 1) * 100 <= -trail:
-            return r - COST
+            return r - cost
         if p >= 400:                                 # graduation
-            return r - COST
-    return (last / entry - 1) * 100 - COST
+            return r - cost
+    return (last / entry - 1) * 100 - cost
 
 
 class Dataset:
     """Recorded coins as a numpy array: coins x features x grid times (NaN = no data)."""
 
-    def __init__(self, recs: list[dict], max_net: float = 1e9):
+    def __init__(self, recs: list[dict], max_net: float = 1e9, cost: float = COST):
         import numpy as np
+        self.cost = cost                           # % per round trip (measured on live trades)
         self.max_net = max_net                     # the bot skips coins past max bonding progress
         self.np = np
         self.recs = recs
@@ -178,7 +179,7 @@ class Dataset:
         for i, gi in zip(*self.entries(rule)):
             key = (int(i), int(gi), ex)
             if key not in self.cache:
-                self.cache[key] = simulate(self.recs[i]["path"], GRID[gi], ex)
+                self.cache[key] = simulate(self.recs[i]["path"], GRID[gi], ex, self.cost)
             rs.append(self.cache[key])
         if not rs:
             return Result(0, 0.0, 0.0)
@@ -235,6 +236,7 @@ class RunnerLearner:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.rule_source = None                    # callable -> (rule, exits) currently in use
+        self.cost_source = None                    # callable -> (% cost per trade, live trades)
         self.learning = False
 
     # ---- recording ----
@@ -328,14 +330,17 @@ class RunnerLearner:
         if max_progress is None:
             max_progress = self.progress_source() if self.progress_source else 100
         cap = net_at_progress(max_progress) if max_progress < 100 else 1e9
-        train, test = Dataset(recs[:cut], cap), Dataset(recs[cut:], cap)
+        cost, n_live = self.cost_source() if self.cost_source else (COST, 0)
+        train, test = Dataset(recs[:cut], cap, cost), Dataset(recs[cut:], cap, cost)
         rule, ex = search(train, rule0, ex0)
         old_t, new_t = test.backtest(rule0, ex0), test.backtest(rule, ex)
-        old_all = Dataset(recs, cap).backtest(rule0, ex0)
+        old_all = Dataset(recs, cap, cost).backtest(rule0, ex0)
         hours = (recs[-1]["created"] - recs[0]["created"]) / 3600
         lines = [f"📚 <b>Runner learning</b> ({len(recs)} coins, {hours:.0f}h of data)",
                  f"Current rule on all data: {old_all}",
-                 f"Current rule on newest data: {old_t}"]
+                 f"Current rule on newest data: {old_t}",
+                 (f"Costs: {cost:.1f}% per trade, measured on my last {n_live} live trades"
+                  if n_live >= 5 else f"Costs: {cost:.0f}% per trade (assumed)")]
         better = (new_t.n >= 8 and new_t.avg > 0 and new_t.avg > old_t.avg + 2
                   and (rule, ex) != (rule0, ex0))
         if better:

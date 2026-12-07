@@ -145,6 +145,13 @@ def test_bot_buys_runner_in_paper(tmp_path, monkeypatch):
     assert "runner pattern" in fake.sent[-1]["text"]
     bot.look_for_runners()                                         # no double buy
     assert len(bot.pf.positions) == 1
+    # the trade is journaled with the coin's stats, and the sell closes the record
+    assert bot.journal.open[good]["feats"]["buyers"] >= 25
+    bot.manage_positions({}, curves={good: Curve(1.35e-7, 40.0, False, 5.0)})  # +350%: TP
+    rec = bot.journal.records()[-1]
+    assert rec["mint"] == good and rec["chart_pct"] == 350 and not rec["live"]
+    assert 330 < rec["real_pct"] < 350                                # paper fees
+    assert "What my own trades say" in say(bot, fake, "/learn trades")
     assert "OFF" in say(bot, fake, "/runner off")
 
 

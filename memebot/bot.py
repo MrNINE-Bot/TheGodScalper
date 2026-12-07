@@ -17,7 +17,8 @@ from .strategy import entry_signal, exit_signal
 import dataclasses
 
 from .chainfeed import ChainLaunches
-from .learner import (EXIT_KEYS, RULE_KEYS, RunnerLearner, describe_exits, describe_rule,
+from .journal import TradeJournal
+from .learner import (EXIT_KEYS, FEATS, RULE_KEYS, RunnerLearner, describe_exits, describe_rule,
                       rule_from_cfg)
 from .pumpfun import PumpLaunches, read_curves
 from .pumpcalls import PumpCallouts, load_api_key
@@ -79,6 +80,8 @@ class Bot:
         self.learner.rule_source = self._current_rule
         self.learner.progress_source = lambda: self.cfg.scan.max_bonding_progress_pct
         self.learner.on_suggestion = self._on_suggestion
+        self.journal = TradeJournal(Path(ex.state_file).resolve().parent)
+        self.learner.cost_source = self.journal.cost_pct
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -266,6 +269,8 @@ class Bot:
         a = arg.strip().lower()
         if a == "apply":
             return self._apply_learned()
+        if a == "trades":
+            return self.journal.report()
         if a == "skip":
             self.learner.suggestion = None
             return "OK, keeping the current runner rule."
@@ -299,13 +304,14 @@ class Bot:
                  self.learner.status() if feed_on else
                  "⏸ Not recording: turn on /runner (or <code>/learn always on</code>).",
                  f"Auto-apply: <b>{'ON' if rn.learn_auto else 'OFF (asks you)'}</b>",
-                 f"Current rule: {esc(describe_rule(rule_from_cfg(rn)))}"]
+                 f"Current rule: {esc(describe_rule(rule_from_cfg(rn)))}",
+                 self.journal.summary()]
         if self.learner.last_report:
             lines += ["", self.learner.last_report]
         lines += ["", "The bot records every launch with traction and its outcome, then every 6h "
                   "re-tests rules on the newest data it did not learn from. "
                   "Uses ~5 Mbps of internet while the feed is on."]
-        buttons = [[("🔁 Learn now", "/learn now")],
+        buttons = [[("🔁 Learn now", "/learn now"), ("📒 My trades", "/learn trades")],
                    [("🤖 Auto ON" if not rn.learn_auto else "🙋 Ask me first",
                      "/learn auto on" if not rn.learn_auto else "/learn auto off")]]
         if self.learner.suggestion:
@@ -534,6 +540,7 @@ class Bot:
             if not fill.ok and fill.error == "no token balance":
                 with self.lock:
                     self.pf.positions.pop(token, None)
+                self.journal.forget(token)
                 log.warning("%s not in wallet - removed from tracking", pos.symbol)
                 self.notify(f"🗑 {_dex_link(token, pos.symbol)} is not in your wallet, so the bot "
                             "stopped tracking it. If you do hold it, sell it in Phantom.")
@@ -544,6 +551,10 @@ class Bot:
                 continue
             with self.lock:
                 pnl_sol = self.pf.close(token, fill.sol, fill.price, reason, fill.sig)
+            try:
+                self.journal.closed(token, price, fill.price, fill.sol, reason)
+            except Exception as e:
+                log.warning("trade journal: %s", e)
             pct = pnl_sol / pos.cost_sol * 100 if pos.cost_sol else 0
             held = (time.time() - pos.opened_at) / 60
             log.info("SELL %-10s %s -> %.4f SOL (%+.4f) %s",
@@ -671,9 +682,13 @@ class Bot:
             if curve.progress > sc.max_bonding_progress_pct:
                 log.info("skip runner %s: curve already %.0f%%", c.symbol, curve.progress)
                 continue
-            self._buy(token, c.symbol, curve.price_sol, f"{why} | curve {curve.progress:.0f}%")
+            with self.chain.lock:
+                feats = self.learner._feats(c)          # the coin's stats now, for the journal
+            self._buy(token, c.symbol, curve.price_sol, f"{why} | curve {curve.progress:.0f}%",
+                      feats=feats)
 
-    def _buy(self, token: str, symbol: str, price: float, why: str) -> bool:
+    def _buy(self, token: str, symbol: str, price: float, why: str,
+             feats: list | None = None) -> bool:
         r = self.cfg.risk
         safe, sreason = self.safety.is_safe(token)
         if not safe:
@@ -693,6 +708,12 @@ class Bot:
                 amount=fill.tokens, cost_sol=fill.sol, opened_at=time.time(),
                 peak_price=fill.price, raw_amount=fill.raw_tokens),
                 sig=fill.sig, reason=why)
+        if feats is not None:                               # runner trade: learn from it
+            try:
+                self.journal.opened(token, symbol, price, fill.price, fill.sol,
+                                    self.cfg.execution.mode == "live", feats, FEATS, why)
+            except Exception as e:
+                log.warning("trade journal: %s", e)
         log.info("BUY  %-10s %.4f SOL @ %.3e | %s | %s | %s",
                  symbol, fill.sol, fill.price, why, sreason, token)
         self.notify(

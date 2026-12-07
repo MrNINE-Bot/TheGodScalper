@@ -151,13 +151,29 @@ Helius/QuickNode RPC (`MEMEBOT_RPC_URL`) is steadier. Re-run the study with
 **📚 It keeps learning** (`/learn`). While runner mode is on, the bot records
 every launch that reaches 20+ buyers: its stats every 15 s for 8 minutes and its
 price for the next 45 minutes (`runner_data/`, last 7 days kept, a few MB/day).
-Every 6 hours it replays those coins against ~35,000 rule combinations and many
+Every 6 hours it replays those coins against ~300,000 rule combinations and many
 sell settings, learning on the **older 65%** and judging on the **newest 35%**
 it never saw. Only if a rule beats the current one on that unseen part does it
 message you with **✅ Apply**. `/learn auto on` applies such rules by itself;
 `/learn now` runs it immediately; `/learn always on` keeps recording outside
 runner mode. The live feed uses ~5 Mbps (~50 GB/day) while it runs; skip
 `always on` if your internet has a data cap.
+
+**📒 It learns from its own trades** (`/learn trades`). Every runner trade is
+saved (`runner_data/trades.jsonl`) with the coin's stats at entry, the price the
+bot saw and the price it really got. Two things come out of it:
+- **Real costs.** Replays assume ~5% per trade for fees and slippage. After 5
+  live trades the learner uses your wallet's real cost instead (median of the
+  last 30 live trades), so the rules it suggests are judged on what trading
+  really costs you. Paper trades don't change this.
+- **Clue check.** For each clue (fast buyers, top-3 share, near its high,
+  whales...), how your trades with a better value did against the rest. A
+  report only: a few dozen trades are too few to change the rule safely, so
+  rule changes still come from replays of thousands of launches.
+
+Checked and **not** added: pausing after a losing streak. On six live sessions
+the next trade after a losing run did no worse than after a winning run, so a
+pause would have skipped winners. The daily loss limit still applies.
 
 ### 🐦 What's viral on X (J7Tracker)
 Uses the [J7Tracker](https://docs.j7tracker.io) live X feed: posts from the
