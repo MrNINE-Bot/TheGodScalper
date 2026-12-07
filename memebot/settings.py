@@ -81,6 +81,13 @@ SETTINGS: dict[str, Setting] = {
     "rsmart":     Setting("runner", "min_smart_wallets", "Runner: min smart wallets early", "", 0, 100, True),
     "rdevsold":   Setting("runner", "allow_dev_sold", "Runner: allow dev sold (1=yes 0=no)", "", 0, 1, True),
     "learnauto":  Setting("runner", "learn_auto", "Learning: auto-apply (1=yes 0=ask)", "", 0, 1, True),
+    "kol":        Setting("kol", "enabled", "KOL copy mode (1/0)", "", 0, 1, True),
+    "kolmin":     Setting("kol", "min_kols", "KOL: different KOLs that bought", "", 1, 20, True),
+    "kolsol":     Setting("kol", "min_buy_sol", "KOL: min buy to copy", "SOL", 0, 100),
+    "kolfresh":   Setting("kol", "fresh_sec", "KOL: copy buys up to", "s", 1, 600),
+    "kolchase":   Setting("kol", "max_chase_pct", "KOL: max price rise since their buy", "%", 0, 1000),
+    "kolprogress": Setting("kol", "max_progress_pct", "KOL: max bonding curve", "%", 1, 100),
+    "kolsell":    Setting("kol", "sell_with_kol", "KOL: sell when they sell (1/0)", "", 0, 1, True),
     "learnalways": Setting("runner", "learn_always", "Learning: also outside runner mode (1/0)", "", 0, 1, True),
 }
 # slippage is stored in basis points but shown/entered in %
@@ -173,6 +180,7 @@ GROUPS = [
                         "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart",
                         "rlive", "rwhale", "rdip", "rdevsold",
                         "learnauto", "learnalways"]),
+    ("👑 KOL copy", ["kol", "kolmin", "kolsol", "kolfresh", "kolchase", "kolprogress", "kolsell"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]

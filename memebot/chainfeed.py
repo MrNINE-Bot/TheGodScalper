@@ -31,6 +31,8 @@ BOT_COINS = 15         # a wallet trading 15+ different new coins in an hour is 
 KEEP_SEC = 3600
 WARMUP_SEC = 600       # need some history before bot wallets / serial devs can be spotted
 EARLY_SEC = 120        # "early buyer" = bought in the first 2 minutes
+CURVE_TOKENS = 793_100_000 * 10**6   # tokens sold along the bonding curve (6 decimals)
+KOL_GROUP_SEC = 600    # KOL buys of the same coin within 10 min count together
 
 
 def std_mcap(net: float) -> float:
@@ -171,6 +173,17 @@ class CoinStats:
         return len({w for t, w in self.recent_buys if t >= cut})
 
 
+@dataclass
+class KolTrade:
+    t: float
+    wallet: str
+    mint: str
+    sol: float
+    is_buy: bool
+    price: float       # SOL per token right after the trade
+    progress: float    # bonding curve % after the trade
+
+
 class ChainLaunches:
     def __init__(self, rpc_url: str, smart_path=None):
         self.url = ws_url(rpc_url)
@@ -187,6 +200,10 @@ class ChainLaunches:
         self._thread: threading.Thread | None = None
         self._prune_at = time.time()
         self._wallet_prune_at = time.time()
+        # KOL copy mode: wallets you follow (address -> name) and their recent trades
+        self.kols: dict[str, str] = {}
+        self.kol_events: deque = deque(maxlen=5000)   # KolTrade, newest last
+        self.on_kol = None                              # callback() on every KOL trade
 
     # ---- decoding ----
     def handle_event(self, b: bytes, now: float | None = None):
@@ -203,14 +220,16 @@ class ChainLaunches:
                     self.seen += 1
         elif b[:8] == TRADE_EVENT and len(b) >= 97:
             mint = _pk(b[8:40])
-            c = self.coins.get(mint)
-            if not c:
-                return
             sol, _tok, is_buy = struct.unpack_from("<QQB", b, 40)
             if sol == 0:
                 return
             sol /= 1e9
             user = _pk(b[57:89])
+            if user in self.kols:
+                self._kol_trade(b, mint, user, sol, bool(is_buy), now)
+            c = self.coins.get(mint)
+            if not c:
+                return
             with self.lock:
                 self.wallet_coins.setdefault(user, set()).add(mint)
                 if is_buy:
@@ -239,6 +258,52 @@ class ChainLaunches:
                     c.net_early = c.net_sol
                 else:
                     c.max_net_after = max(c.max_net_after, c.net_sol)
+
+    # ---- KOL copy mode ----
+    def _kol_trade(self, b: bytes, mint: str, user: str, sol: float, is_buy: bool, now: float):
+        price = progress = 0.0
+        if len(b) >= 129:            # curve reserves right after the trade
+            _ts, vsol, vtok, _rsol, rtok = struct.unpack_from("<qQQQQ", b, 89)
+            price = (vsol / 1e9) / (vtok / 1e6) if vtok else 0.0
+            progress = max(0.0, min(100.0, 100 * (1 - rtok / CURVE_TOKENS)))
+        with self.lock:
+            self.kol_events.append(KolTrade(now, user, mint, sol, is_buy, price, progress))
+        log.info("KOL %s %s %.2f SOL of %s", self.kols.get(user, user[:6]),
+                 "bought" if is_buy else "sold", sol, mint)
+        if self.on_kol:
+            try:
+                self.on_kol()
+            except Exception:
+                log.exception("on_kol callback")
+
+    def kol_signals(self, kc, now: float | None = None) -> list[dict]:
+        """Coins to copy now: a fresh KOL buy, and at least kc.min_kols different KOLs
+        bought the coin in the last 10 min. kc = KolConfig."""
+        now = now or time.time()
+        with self.lock:
+            ev = [e for e in self.kol_events if now - e.t <= KOL_GROUP_SEC]
+        out = {}
+        for e in ev:
+            if not e.is_buy or e.sol < kc.min_buy_sol or now - e.t > kc.fresh_sec or e.mint in out:
+                continue
+            buys = [x for x in ev if x.mint == e.mint and x.is_buy and x.sol >= kc.min_buy_sol]
+            wallets = list(dict.fromkeys(x.wallet for x in buys))
+            if len(wallets) < kc.min_kols:
+                continue
+            first = buys[0]
+            out[e.mint] = {"mint": e.mint, "wallets": wallets, "sol": sum(x.sol for x in buys),
+                           "price": first.price, "progress": e.progress, "t": e.t,
+                           "names": [self.kols.get(w, w[:6]) for w in wallets]}
+        return sorted(out.values(), key=lambda d: -len(d["wallets"]))
+
+    def kol_sold(self, mint: str, wallets, since: float) -> str | None:
+        """Name of a copied KOL that sold this coin after `since`, else None."""
+        wallets = set(wallets)
+        with self.lock:
+            for e in self.kol_events:
+                if e.mint == mint and not e.is_buy and e.t >= since and e.wallet in wallets:
+                    return self.kols.get(e.wallet, e.wallet[:6])
+        return None
 
     def handle_logs(self, logs: list[str], now: float | None = None):
         for line in logs:

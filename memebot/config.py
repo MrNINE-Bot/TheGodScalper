@@ -103,6 +103,18 @@ class ExecConfig:
 
 
 @dataclass
+class KolConfig:
+    """KOL copy mode: buy pump.fun coins right after wallets you follow buy them."""
+    enabled: bool = False
+    min_kols: int = 1                # different followed wallets that bought the coin (10 min)
+    min_buy_sol: float = 0.3         # ignore small test buys
+    fresh_sec: float = 15            # copy only buys seen in the last N seconds
+    max_chase_pct: float = 30        # skip if price already this % above the KOL's buy
+    max_progress_pct: float = 85     # skip coins this close to graduating
+    sell_with_kol: bool = True       # sell when a KOL you copied sells
+
+
+@dataclass
 class TelegramConfig:
     enabled: bool = True               # active only if token + chat id are set
     summary_min: float = 60            # periodic status message; 0 = off
@@ -115,6 +127,7 @@ class TelegramConfig:
 class Config:
     scan: ScanConfig = field(default_factory=ScanConfig)
     runner: RunnerConfig = field(default_factory=RunnerConfig)
+    kol: KolConfig = field(default_factory=KolConfig)
     safety: SafetyConfig = field(default_factory=SafetyConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
     execution: ExecConfig = field(default_factory=ExecConfig)
@@ -137,6 +150,7 @@ def load_config(path: str | Path | None) -> Config:
     cfg = Config(
         scan=_fill(ScanConfig, raw.get("scan", {})),
         runner=_fill(RunnerConfig, raw.get("runner", {})),
+        kol=_fill(KolConfig, raw.get("kol", {})),
         safety=_fill(SafetyConfig, raw.get("safety", {})),
         risk=_fill(RiskConfig, raw.get("risk", {})),
         execution=_fill(ExecConfig, raw.get("execution", {})),

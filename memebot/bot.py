@@ -1,6 +1,7 @@
 """Main loop: scan -> filter -> safety -> buy; monitor -> exit. Reports to Telegram."""
 from __future__ import annotations
 
+import json
 import logging
 import signal
 import threading
@@ -18,6 +19,7 @@ import dataclasses
 
 from .chainfeed import ChainLaunches
 from .journal import TradeJournal
+from .solkeys import b58decode
 from .learner import (EXIT_KEYS, FEATS, RULE_KEYS, RunnerLearner, describe_exits, describe_rule,
                       rule_from_cfg)
 from .pumpfun import PumpLaunches, read_curves
@@ -82,6 +84,12 @@ class Bot:
         self.learner.on_suggestion = self._on_suggestion
         self.journal = TradeJournal(Path(ex.state_file).resolve().parent)
         self.learner.cost_source = self.journal.cost_pct
+        # KOL copy mode
+        self.kol_file = Path(ex.state_file).with_name("kol_wallets.json")
+        self.chain.kols = self._load_kols()
+        self.kol_wake = threading.Event()
+        self.chain.on_kol = self.kol_wake.set
+        self.trade_lock = threading.RLock()   # main loop and KOL thread never trade at once
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -111,6 +119,7 @@ class Bot:
         tg.command("degen")(self._cmd_degen)
         tg.command("runner")(self._cmd_runner)
         tg.command("learn")(self._cmd_learn)
+        tg.command("kol")(self._cmd_kol)
         tg.command("xtrend")(lambda _: self.xtrend_text())
         tg.command("filters")(lambda _: (self.settings.show_filters(), focus_buttons()))
         tg.command("set")(self._cmd_set)
@@ -234,6 +243,124 @@ class Bot:
                 "runners in their first minutes (many real buyers, small dev buy, dev not "
                 "dumping, no snipers).",
                 [[("🏃 Turn ON", "/runner on"), ("🧊 Turn OFF", "/runner off")]])
+
+    # ---- KOL copy mode ----
+    def _load_kols(self) -> dict[str, str]:
+        try:
+            d = json.loads(self.kol_file.read_text())
+            return {str(k): str(v) for k, v in d.items()} if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save_kols(self):
+        self.kol_file.write_text(json.dumps(self.chain.kols, indent=1))
+
+    def _cmd_kol(self, arg: str):
+        parts = arg.split()
+        a = parts[0].lower() if parts else ""
+        if a in ("on", "off"):
+            with self.lock:
+                msg = self.settings.set("kol", 1 if a == "on" else 0)
+            self.wake.set()
+            if a == "on" and not self.chain.kols:
+                msg += "\nNo wallets yet: /kol add ADDRESS NAME"
+            return msg
+        if a == "add":
+            if len(parts) < 2:
+                return "Usage: /kol add WALLET_ADDRESS [name]"
+            addr = parts[1]
+            try:
+                ok = len(b58decode(addr)) == 32
+            except Exception:
+                ok = False
+            if not ok:
+                return "That is not a Solana wallet address."
+            name = " ".join(parts[2:])[:24] or addr[:6]
+            self.chain.kols[addr] = name
+            self._save_kols()
+            return f"👑 Following <b>{esc(name)}</b> ({len(self.chain.kols)} wallet(s))."
+        if a in ("remove", "rm", "del"):
+            key = " ".join(parts[1:])
+            hit = [w for w, n in self.chain.kols.items() if key in (w, n)]
+            for w in hit:
+                del self.chain.kols[w]
+            self._save_kols()
+            return f"Removed {len(hit)} wallet(s)." if hit else "No such wallet. /kol"
+        k = self.cfg.kol
+        res = self.journal.kol_results()
+        lines = [f"👑 <b>KOL copy mode is {'ON' if k.enabled else 'OFF'}</b>",
+                 f"Buys within {k.fresh_sec:g}s after {k.min_kols}+ followed wallet(s) buy "
+                 f"≥ {k.min_buy_sol:g} SOL; skips if price already rose {k.max_chase_pct:g}%+ "
+                 f"or curve > {k.max_progress_pct:g}%; "
+                 + ("sells when they sell." if k.sell_with_kol else "uses your normal exits."),
+                 "", f"<b>Following {len(self.chain.kols)} wallet(s)</b>"]
+        for w, n in self.chain.kols.items():
+            r = res.get(w, [])
+            stat = (f"{len(r)} copies, avg {sum(r) / len(r):+.0f}%, "
+                    f"{sum(x > 0 for x in r) / len(r):.0%} won") if r else "no copies yet"
+            lines.append(f"• {esc(n)} <code>{esc(w[:4])}…{esc(w[-4:])}</code>: {stat}")
+        lines += ["", "/kol add ADDRESS NAME | /kol remove NAME | /set kolmin 2"]
+        btn = [[("👑 Turn ON", "/kol on") if not k.enabled else ("🧊 Turn OFF", "/kol off")]]
+        return "\n".join(lines), btn
+
+    def _kol_loop(self):
+        while self.running:
+            self.kol_wake.wait(5)
+            self.kol_wake.clear()
+            if not self.cfg.kol.enabled or not self.chain.kols:
+                continue
+            try:
+                with self.trade_lock:
+                    self.look_for_kols()
+            except Exception as e:
+                log.exception("KOL copy failed")
+                self.notify(f"⚠️ KOL copy error: {esc(e)}")
+
+    def look_for_kols(self):
+        """Copy fresh buys of followed wallets; sell when the copied wallet sells."""
+        k, r = self.cfg.kol, self.cfg.risk
+        if k.sell_with_kol:
+            for token in list(self.pf.positions):
+                rec = self.journal.open.get(token) or {}
+                if rec.get("kols"):
+                    who = self.chain.kol_sold(token, rec["kols"], rec["t_in"])
+                    if who:
+                        self._sell_now(token, f"KOL {who} sold")
+        if self.paused:
+            return
+        for sig in self.chain.kol_signals(k):
+            if not self._can_open():
+                return
+            token = sig["mint"]
+            if token in self.pf.positions or \
+                    time.time() - self.pf.last_exit.get(token, 0) < r.cooldown_min * 60:
+                continue
+            self.pf.last_exit[token] = time.time()      # one look per coin (cooldown)
+            who = ", ".join(sig["names"])
+            curve = read_curves(self.cfg.execution.rpc_url, [token]).get(token)
+            if not curve or curve.complete or curve.price_sol <= 0:
+                log.info("skip KOL buy %s: not on the bonding curve", token)
+                continue
+            if curve.progress > k.max_progress_pct:
+                log.info("skip KOL buy %s: curve %.0f%%", token, curve.progress)
+                continue
+            rise = (curve.price_sol / sig["price"] - 1) * 100 if sig["price"] else 0.0
+            if rise > k.max_chase_pct:
+                log.info("skip KOL buy %s: price already +%.0f%% since %s bought", token, rise, who)
+                continue
+            c = self.chain.coins.get(token)
+            feats = None
+            if c:
+                with self.chain.lock:
+                    feats = self.learner._feats(c)
+            symbol = c.symbol if c else token[:6]
+            why = (f"👑 KOL {who} bought {sig['sol']:.2f} SOL | price {rise:+.0f}% since "
+                   f"| curve {curve.progress:.0f}%")
+            self._buy(token, symbol, curve.price_sol, why, feats=feats, kols=sig["wallets"])
+
+    def _sell_now(self, token: str, reason: str):
+        curves = read_curves(self.cfg.execution.rpc_url, [token])
+        self.manage_positions(self.last_snaps, force_reason=reason, curves=curves, only=token)
 
     # ---- learning ----
     def _current_rule(self) -> tuple:
@@ -417,6 +544,7 @@ class Bot:
             self.notify(f"🚀 <b>memebot started</b> [{self.cfg.execution.mode.upper()}]\n"
                         f"Cash {self.pf.cash_sol:.4f} SOL, {len(self.pf.positions)} open."
                         f"{wline}\n/help")
+        threading.Thread(target=self._kol_loop, daemon=True).start()
         while self.running:
             t0 = time.time()
             try:
@@ -445,6 +573,7 @@ class Bot:
         log.info("shutdown requested (open positions are kept and resumed next run)")
         self.running = False
         self.wake.set()
+        self.kol_wake.set()
 
     def tick(self):
         candidates, launch_mints, x_mints = [], [], []
@@ -462,7 +591,7 @@ class Bot:
         else:
             self.launches.stop()
         runner = self.settings.runner
-        if runner or self.cfg.runner.learn_always:
+        if runner or self.cfg.runner.learn_always or self.cfg.kol.enabled:
             self.chain.start()
             self.learner.start()
         else:
@@ -483,13 +612,14 @@ class Bot:
         curves = self._position_curves(snaps)
         force = self.close_all_requested
         self.close_all_requested = False
-        self.manage_positions(snaps, force_reason="manual /closeall" if force else None,
-                              curves=curves)
-        if not force:
-            if runner:
-                self.look_for_runners()
-            else:
-                self.look_for_entries(candidates, snaps)
+        with self.trade_lock:
+            self.manage_positions(snaps, force_reason="manual /closeall" if force else None,
+                                  curves=curves)
+            if not force:
+                if runner:
+                    self.look_for_runners()
+                else:
+                    self.look_for_entries(candidates, snaps)
         s = self.pf.stats()
         log.info("cash %.4f SOL | open %d | closed %d | win %.0f%% | realized %+.4f SOL",
                  self.pf.cash_sol, s["open"], s["closed"], s["win_rate"], s["realized_sol"])
@@ -508,9 +638,11 @@ class Bot:
         return read_curves(self.cfg.execution.rpc_url, held, keys)
 
     def manage_positions(self, snaps: dict[str, PairSnapshot], force_reason: str | None = None,
-                         curves: dict | None = None):
+                         curves: dict | None = None, only: str | None = None):
         curves = curves or {}
         for token, pos in list(self.pf.positions.items()):
+            if only and token != only:
+                continue
             snap = snaps.get(token)
             curve = curves.get(token)
             if curve and not curve.complete and curve.price_sol > 0:
@@ -688,7 +820,7 @@ class Bot:
                       feats=feats)
 
     def _buy(self, token: str, symbol: str, price: float, why: str,
-             feats: list | None = None) -> bool:
+             feats: list | None = None, kols: list | None = None) -> bool:
         r = self.cfg.risk
         safe, sreason = self.safety.is_safe(token)
         if not safe:
@@ -708,10 +840,10 @@ class Bot:
                 amount=fill.tokens, cost_sol=fill.sol, opened_at=time.time(),
                 peak_price=fill.price, raw_amount=fill.raw_tokens),
                 sig=fill.sig, reason=why)
-        if feats is not None:                               # runner trade: learn from it
+        if feats is not None or kols:                       # runner / KOL trade: learn from it
             try:
                 self.journal.opened(token, symbol, price, fill.price, fill.sol,
-                                    self.cfg.execution.mode == "live", feats, FEATS, why)
+                                    self.cfg.execution.mode == "live", feats, FEATS, why, kols)
             except Exception as e:
                 log.warning("trade journal: %s", e)
         log.info("BUY  %-10s %.4f SOL @ %.3e | %s | %s | %s",

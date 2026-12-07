@@ -175,6 +175,29 @@ Checked and **not** added: pausing after a losing streak. On six live sessions
 the next trade after a losing run did no worse than after a winning run, so a
 pause would have skipped winners. The daily loss limit still applies.
 
+### 👑 KOL copy mode (`/kol`)
+Follows wallets you choose (KOLs, traders you trust) and buys pump.fun coins
+right after they buy, straight from the chain feed.
+- Add wallets: `/kol add WALLET_ADDRESS Name` (find addresses on public KOL
+  leaderboards; the bot does not scrape them). `/kol remove Name`.
+- `/kol on` / `/kol off`. Works next to any other mode.
+- Copies a buy only if it is **fresh** (seen within 15 s, `/set kolfresh`), at
+  least **0.3 SOL** (`kolsol`, skips test buys), the price has not already risen
+  **30%+** since their buy (`kolchase`, no chasing) and the coin is below 85% of
+  its bonding curve (`kolprogress`). `/set kolmin 2` waits for two KOLs.
+- **Sells when the KOL you copied sells** (`/set kolsell 0` to use your normal
+  TP/SL instead; those still apply either way).
+- `/kol` shows each wallet's copy results (trades, average, win rate), so you
+  can drop the ones that lose money for you.
+
+Be realistic: this is copy trading, not front-running. The bot only sees a buy
+after it lands on chain (1-3 s on a public RPC) and then needs a few seconds to
+swap, so you buy after the KOL and usually after the fast copy bots too. Many
+KOLs are copied by thousands and sell into that buying. Use a fast RPC
+(`MEMEBOT_RPC_URL`), test in paper mode first, and keep only KOLs whose `/kol`
+results stay positive. Coins that already left pump.fun's bonding curve
+(PumpSwap/Raydium) are not copied.
+
 ### 🐦 What's viral on X (J7Tracker)
 Uses the [J7Tracker](https://docs.j7tracker.io) live X feed: posts from the
 accounts J7 tracks (plus your custom accounts), with any contract addresses in them.

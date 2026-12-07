@@ -54,3 +54,14 @@ cooldown_min = 240
 enabled = true
 summary_min = 60          # status message every N minutes (0 = off)
 notify_rejections = false # also alert when RugCheck blocks a token
+
+[kol]
+# KOL copy mode (/kol in Telegram): buy right after wallets you follow buy.
+# Add wallets with /kol add ADDRESS NAME (saved in kol_wallets.json).
+enabled = false
+min_kols = 1            # different followed wallets that bought the coin (10 min)
+min_buy_sol = 0.3       # ignore small test buys
+fresh_sec = 15          # copy only buys seen in the last N seconds
+max_chase_pct = 30      # skip if the price already rose this much since their buy
+max_progress_pct = 85   # skip coins about to graduate
+sell_with_kol = true    # sell when the wallet you copied sells
