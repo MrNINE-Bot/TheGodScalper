@@ -33,6 +33,8 @@ WARMUP_SEC = 600       # need some history before bot wallets / serial devs can 
 EARLY_SEC = 120        # "early buyer" = bought in the first 2 minutes
 CURVE_TOKENS = 793_100_000 * 10**6   # tokens sold along the bonding curve (6 decimals)
 KOL_GROUP_SEC = 600    # KOL buys of the same coin within 10 min count together
+UNSTABLE_SEC = 300     # look-back window for stream drops
+UNSTABLE_DROPS = 5     # this many drops in the window = data too incomplete to trade on
 
 
 def std_mcap(net: float) -> float:
@@ -196,6 +198,7 @@ class ChainLaunches:
         self.seen = 0
         self.live_since: float | None = None     # first connect of this run
         self.error: str | None = None
+        self.drops: deque = deque(maxlen=100)    # times the stream dropped (trades missed)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._prune_at = time.time()
@@ -323,8 +326,16 @@ class ChainLaunches:
     def real_buyers(self, c: CoinStats) -> int:
         return sum(1 for w in c.buyers if w != c.dev and not self.is_bot(w))
 
+    def recent_drops(self, now: float | None = None, window: float = UNSTABLE_SEC) -> int:
+        now = now or time.time()
+        return sum(1 for t in self.drops if now - t <= window)
+
     def check(self, c: CoinStats, rn, now: float | None = None) -> tuple[bool, str]:
         """Does this coin look like a runner? rn = RunnerConfig."""
+        n = self.recent_drops(now)
+        if n >= UNSTABLE_DROPS:
+            # trades were missed while disconnected, so buyers / net SOL / dip are wrong
+            return False, f"chain feed unstable ({n} drops in {UNSTABLE_SEC // 60} min, data incomplete)"
         age = ((now or time.time()) - c.created) / 60
         if not (rn.min_age_min <= age <= rn.max_age_min):
             return False, f"age {age:.1f}m"
@@ -436,7 +447,15 @@ class ChainLaunches:
                         self.prune()
             except Exception as e:
                 self.error = str(e)[:120]
-                log.warning("chain feed disconnected (%s), retry in %ss", self.error, backoff)
+                self.drops.append(time.time())
+                n = self.recent_drops()
+                if n >= UNSTABLE_DROPS:
+                    log.warning("chain feed disconnected (%s), retry in %ss. %d drops in %d min: "
+                                "runner buys paused until it is steady. Your RPC is dropping the "
+                                "stream; a free Helius RPC in MEMEBOT_RPC_URL fixes this (see README).",
+                                self.error, backoff, n, UNSTABLE_SEC // 60)
+                else:
+                    log.warning("chain feed disconnected (%s), retry in %ss", self.error, backoff)
             finally:
                 self.connected = False
                 try:
@@ -468,5 +487,10 @@ class ChainLaunches:
         if self.connected and self.warming_up():
             left = WARMUP_SEC - (time.time() - (self.live_since or time.time()))
             warm = f" | warming up, buys start in {left / 60:.0f} min"
+        n = self.recent_drops()
+        if n >= UNSTABLE_DROPS:
+            warm += f" | ⚠️ unstable: {n} drops in {UNSTABLE_SEC // 60} min, runner buys paused"
+        elif n:
+            warm += f" | {n} drops in {UNSTABLE_SEC // 60} min"
         return (f"{dot} chain feed | tracking {len(self.coins)} coins | seen {self.seen} | "
                 f"🧠 {self.smart.known()} smart wallets{warm}{err}")

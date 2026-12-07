@@ -228,3 +228,23 @@ def test_dip_filter():
     ok, why = feed.check(c, RunnerConfig())               # on by default (20%)
     assert not ok and "below its high" in why
     assert feed.check(c, RunnerConfig(max_dip_pct=100))[0]
+
+
+def test_unstable_feed_pauses_runner_buys():
+    import time
+    from memebot.chainfeed import ChainLaunches, CoinStats, UNSTABLE_DROPS
+    from memebot.config import RunnerConfig
+    ch = ChainLaunches("https://example.invalid")
+    c = CoinStats(mint="M", curve="C", dev="D", name="n", symbol="s", created=time.time() - 240)
+    ok, why = ch.check(c, RunnerConfig())
+    assert "unstable" not in why
+    now = time.time()
+    for k in range(UNSTABLE_DROPS):
+        ch.drops.append(now - k)
+    ok, why = ch.check(c, RunnerConfig())
+    assert not ok and "unstable" in why
+    assert "paused" in ch.stats()
+    for k in range(UNSTABLE_DROPS):          # drops older than the window no longer count
+        ch.drops[k] = now - 10_000
+    ok, why = ch.check(c, RunnerConfig())
+    assert "unstable" not in why

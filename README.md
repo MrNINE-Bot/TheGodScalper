@@ -145,8 +145,11 @@ paper mode first, not a promise. Tune with `/set` (`rbuyers`, `rnet`, `rnetshare
 `rspeed`, `rtop3`, `rsmart`, `rlive`, `rdip`, `rwhale`, `rminage`, `rmaxage`, `rdevbuy`, `rsnipe`, `rdevlaunch`,
 `ravgbuy`, `rreal`).
 Waits 10 min after start (to learn which wallets are bots) before buying.
-The public RPC drops the stream now and then (the bot reconnects); a free
-Helius/QuickNode RPC (`MEMEBOT_RPC_URL`) is steadier. Re-run the study with
+The public RPC drops the stream now and then (the bot reconnects). Every drop
+misses trades, so buyer counts, net SOL and the dip check go wrong. After 5
+drops in 5 minutes the bot pauses runner buys until the stream is steady
+(`/status` shows the drop count). A free Helius/QuickNode RPC
+(`MEMEBOT_RPC_URL`) fixes this. Re-run the study with
 `tools/runner_study/` (collect → `search.py`).
 
 **📚 It keeps learning** (`/learn`). While runner mode is on, the bot records
