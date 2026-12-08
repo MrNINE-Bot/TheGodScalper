@@ -128,6 +128,14 @@ sessions 1-4, then beat the plain rule on all five fresh sessions (-7% → +22%,
 15% lost money on session 7. Buying a dip on these coins usually lost money:
 the dip keeps going.
 
+**Latest (Dec 8, 11 sessions).** Replayed exactly as the bot trades (checked
+every 15 s, buys the first moment every check passes), the default rule made
+**+3.9% per trade** over 106 trades, and the last three sessions all lost
+(-25%, -8%, -11%). Rules picked by searching 9 sessions and judged on the 10th
+lost -5% per trade, so the learner's suggestions should not be applied blindly.
+Runner mode finds runners far better than chance, but after fees the edge is
+small and currently negative: use paper mode or the smallest size.
+
 **Bad days happen.** Session 9 (Dec 8) lost on every filter: only 0.6% of
 launches graduated that day, against 1-2% on the others. Nothing measured before
 entry (launches per hour, how many coins were pumping in the last 30 min)
