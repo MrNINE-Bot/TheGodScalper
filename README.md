@@ -110,25 +110,32 @@ Backtest (fees + slippage included, ~5% per round trip):
 | runner rule, **fresh data** (2nd study) | 31 | **+10%** | 16% |
 | same, without the net-SOL filter | 55 | +2% | 9% |
 
-**Seven live sessions** (Dec 3-7, ~11,000 launches), rule as the bot trades it
-(70% curve cap), average per trade. Sessions 5, 6 and 7 were collected after
-the filters were chosen, so they are a fair test:
+**Nine live sessions** (Dec 3-8, ~14,000 launches), rule as the bot trades it
+(70% curve cap), average per trade. Sessions 5-9 were collected after the
+filters were chosen, so they are a fair test. Session 8 is thin: the public RPC
+dropped the stream 461 times and caught only a fifth of the trades.
 
-| | s1 | s2 | s3 | s4 | s5 (fresh) | s6 (fresh) | s7 (fresh) | all |
-|---|---|---|---|---|---|---|---|---|
-| ≥ 2 buyers in the last minute | +39% | +38% | -1% | -4% | -7% | +3% | -1% | +7% (121 trades) |
-| **default** (+ price ≤ 20% below its high) | +46% | +35% | +17% | +1% | **+22%** | **+9%** | **+11%** | **+19%** (60 trades, 35% win) |
-| + no wallet over 5 SOL (`rwhale 5`) | +46% | +78% | +38% | +11% | +9% | -8% | -10% | +20% (41 trades) |
+| | s1 | s2 | s3 | s4 | s5 | s6 | s7 | s8 | s9 | all |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ≥ 2 buyers in the last minute | +39% | +38% | -1% | -4% | -7% | +3% | -1% | +5% | -30% | +1% (148 trades) |
+| **default** (+ price ≤ 20% below its high) | +46% | +35% | +17% | +1% | **+22%** | **+9%** | **+11%** | **+15%** | **-21%** | **+14%** (70 trades, 36% win) |
+| + no wallet over 5 SOL (`rwhale 5`) | +46% | +78% | +38% | +11% | +9% | -8% | -10% | +2% | -23% | +16% (46 trades) |
 
 **Not dumping** (price no more than 20% below its high at entry) was found on
-sessions 1-4, then passed three fresh sessions it had never seen (-7% → +22%,
-+3% → +9%, -1% → +11%). It is positive in all seven, so it is **on** by
-default (`/set rdip 100` turns it off). 20% is the cutoff to keep: 25% was
-weaker and 15% lost money on session 7. Buying a dip on these coins usually
-lost money: the dip keeps going.
+sessions 1-4, then beat the plain rule on all five fresh sessions (-7% → +22%,
++3% → +9%, -1% → +11%, +5% → +15%, -30% → -21%). It is **on** by default
+(`/set rdip 100` turns it off). 20% is the cutoff to keep: 25% was weaker and
+15% lost money on session 7. Buying a dip on these coins usually lost money:
+the dip keeps going.
+
+**Bad days happen.** Session 9 (Dec 8) lost on every filter: only 0.6% of
+launches graduated that day, against 1-2% on the others. Nothing measured before
+entry (launches per hour, how many coins were pumping in the last 30 min)
+predicted it reliably, so the daily loss limit is what protects you on such a
+day. Keep it on.
 
 **Whales** (no single wallet over 5 SOL) looked great on sessions 1-4 but
-failed all three fresh sessions (-5%, -10% and -7% on its own), so it stays **off**
+failed the fresh sessions (-5%, -10%, -7% on its own, and lost on session 9 too), so it stays **off**
 (`/set rwhale 5` to try it). "Market cap ≤ 80" and "price rising in the last
 30 s" also failed fresh tests.
 
