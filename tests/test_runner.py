@@ -248,3 +248,21 @@ def test_unstable_feed_pauses_runner_buys():
         ch.drops[k] = now - 10_000
     ok, why = ch.check(c, RunnerConfig())
     assert "unstable" not in why
+
+
+def test_broken_config_is_repaired(tmp_path):
+    import shutil
+    from pathlib import Path
+    from memebot.__main__ import repair_config
+    from memebot.config import ConfigTypo, load_config
+    shutil.copyfile(Path(__file__).parent.parent / "config.example.toml", tmp_path / "config.example.toml")
+    bad = tmp_path / "config.toml"
+    bad.write_text('[execution]\nmode = "live"\n[risk]\nposition_size_sol = 0,05\n')
+    try:
+        load_config(bad)
+        assert False, "typo not caught"
+    except ConfigTypo as e:
+        assert "line 4" in str(e)
+        cfg = repair_config(str(bad), e)
+    assert cfg.execution.mode == "paper"
+    assert "0,05" in (tmp_path / "config.broken.toml").read_text()
