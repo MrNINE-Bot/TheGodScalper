@@ -26,7 +26,8 @@ from .pumpfun import PumpLaunches, read_curves
 from .pumpcalls import PumpCallouts, load_api_key
 from .xfeed import J7Feed, XBuzz
 from .sources import GeckoTerminal
-from .settings import PRESETS, RUNNER, SETTINGS, SettingsStore, focus_buttons
+from .settings import (PRESETS, RUNNER, SETTINGS, SettingsStore, focus_buttons, momentum_exits,
+                       preset_scan)
 from .telegram import HELP, Telegram, esc
 
 log = logging.getLogger("memebot")
@@ -597,8 +598,9 @@ class Bot:
         else:
             self.chain.stop()
             self.learner.stop()
-        if not self.close_all_requested and not runner:
-            if self.cfg.scan.use_pumpportal:
+        momentum = runner and self.cfg.runner.momentum
+        if not self.close_all_requested and (momentum or not runner):
+            if self.cfg.scan.use_pumpportal and not runner:
                 launch_mints = self.launches.to_check()
             candidates = self.dex.discover_tokens()
             if self.gecko:
@@ -618,6 +620,9 @@ class Bot:
             if not force:
                 if runner:
                     self.look_for_runners()
+                    if momentum and candidates:
+                        self.look_for_entries(candidates, snaps, scan=preset_scan(self.cfg, "momentum"),
+                                              exits=momentum_exits(self.cfg), source="momentum")
                 else:
                     self.look_for_entries(candidates, snaps)
         s = self.pf.stats()
@@ -659,8 +664,9 @@ class Bot:
             if force_reason:
                 sell, reason = True, force_reason
             else:
-                d = exit_signal(pos.entry_price, pos.peak_price, price, pos.opened_at,
-                                self.cfg.risk)
+                risk = (dataclasses.replace(self.cfg.risk, **pos.exits)
+                        if pos.exits else self.cfg.risk)
+                d = exit_signal(pos.entry_price, pos.peak_price, price, pos.opened_at, risk)
                 sell, reason = d.sell, d.reason
                 if not sell and curve and exit_at < 100 and curve.progress >= exit_at:
                     pnl = (price / pos.entry_price - 1) * 100
@@ -698,7 +704,9 @@ class Bot:
                 f"Reason: {esc(reason)}\n"
                 f"Realized today: {self.pf.realized_today():+.4f} SOL" + self._sig_line(fill.sig))
 
-    def look_for_entries(self, candidates: list[str], snaps: dict[str, PairSnapshot]):
+    def look_for_entries(self, candidates: list[str], snaps: dict[str, PairSnapshot],
+                         scan=None, exits: dict | None = None, source: str = ""):
+        """scan / exits / source: used by runner mode's momentum add-on (own filters + exits)."""
         r = self.cfg.risk
         if self.paused:
             return
@@ -724,7 +732,7 @@ class Bot:
             if not snap:
                 continue
             xmode = self.cfg.scan.x_mode
-            base = self.cfg.scan
+            base = scan or self.cfg.scan
             relaxed = dataclasses.replace(   # for coins buzzing in boost mode
                 base, min_buys_m5=base.min_buys_m5 // 2,
                 min_volume_h1_usd=base.min_volume_h1_usd / 2,
@@ -759,7 +767,7 @@ class Bot:
             if not ok:
                 log.debug("skip %s: %s", snap.symbol, why)
                 continue
-            sc = self.cfg.scan
+            sc = base
             price = snap.price_native
             if snap.dex == "pumpfun" and (sc.max_bonding_progress_pct < 100
                                           or sc.min_bonding_progress_pct > 0
@@ -781,7 +789,9 @@ class Bot:
                     continue
                 price = c.price_sol
                 why += f" | curve {c.progress:.0f}%"
-            self._buy(token, snap.symbol, price, why)
+            if source == "momentum":
+                why = "📈 momentum: " + why
+            self._buy(token, snap.symbol, price, why, exits=exits, source=source)
 
     def _can_open(self) -> bool:
         r = self.cfg.risk
@@ -820,8 +830,9 @@ class Bot:
                       feats=feats)
 
     def _buy(self, token: str, symbol: str, price: float, why: str,
-             feats: list | None = None, kols: list | None = None) -> bool:
-        r = self.cfg.risk
+             feats: list | None = None, kols: list | None = None,
+             exits: dict | None = None, source: str = "") -> bool:
+        r = dataclasses.replace(self.cfg.risk, **exits) if exits else self.cfg.risk
         safe, sreason = self.safety.is_safe(token)
         if not safe:
             log.info("unsafe %s: %s", symbol, sreason)
@@ -838,12 +849,15 @@ class Bot:
             self.pf.open(Position(
                 token=token, symbol=symbol, entry_price=fill.price,
                 amount=fill.tokens, cost_sol=fill.sol, opened_at=time.time(),
-                peak_price=fill.price, raw_amount=fill.raw_tokens),
+                peak_price=fill.price, raw_amount=fill.raw_tokens,
+                exits=dict(exits or {}),
+                source=source or ("kol" if kols else "runner" if feats is not None else "")),
                 sig=fill.sig, reason=why)
-        if feats is not None or kols:                       # runner / KOL trade: learn from it
+        if feats is not None or kols or source:             # runner / KOL / momentum: learn from it
             try:
                 self.journal.opened(token, symbol, price, fill.price, fill.sol,
-                                    self.cfg.execution.mode == "live", feats, FEATS, why, kols)
+                                    self.cfg.execution.mode == "live", feats, FEATS, why, kols,
+                                    source=source)
             except Exception as e:
                 log.warning("trade journal: %s", e)
         log.info("BUY  %-10s %.4f SOL @ %.3e | %s | %s | %s",

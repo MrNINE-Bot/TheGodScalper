@@ -88,6 +88,12 @@ SETTINGS: dict[str, Setting] = {
     "kolchase":   Setting("kol", "max_chase_pct", "KOL: max price rise since their buy", "%", 0, 1000),
     "kolprogress": Setting("kol", "max_progress_pct", "KOL: max bonding curve", "%", 1, 100),
     "kolsell":    Setting("kol", "sell_with_kol", "KOL: sell when they sell (1/0)", "", 0, 1, True),
+    "rmomentum":  Setting("runner", "momentum", "Runner: also buy momentum coins (1/0)", "", 0, 1, True),
+    "mtp":        Setting("runner", "momentum_tp", "Momentum trades: take profit", "%", 1, 1000),
+    "msl":        Setting("runner", "momentum_sl", "Momentum trades: stop loss", "%", 1, 95),
+    "mtrail":     Setting("runner", "momentum_trail", "Momentum trades: trailing stop", "%", 1, 95),
+    "mtrailstart": Setting("runner", "momentum_trailstart", "Momentum trades: trail once up", "%", 0, 1000),
+    "mmaxhold":   Setting("runner", "momentum_maxhold", "Momentum trades: max hold", "min", 1, 10_000),
     "learnalways": Setting("runner", "learn_always", "Learning: also outside runner mode (1/0)", "", 0, 1, True),
 }
 # slippage is stored in basis points but shown/entered in %
@@ -179,11 +185,31 @@ GROUPS = [
     ("🏃 Runner mode", ["rminage", "rmaxage", "rbuyers", "rreal", "rdevbuy", "rsnipe",
                         "rdevlaunch", "ravgbuy", "rnet", "rnetshare", "rspeed", "rtop3", "rsmart",
                         "rlive", "rwhale", "rdip", "rdevsold",
+                        "rmomentum", "mtp", "msl", "mtrail", "mtrailstart", "mmaxhold",
                         "learnauto", "learnalways"]),
     ("👑 KOL copy", ["kol", "kolmin", "kolsol", "kolfresh", "kolchase", "kolprogress", "kolsell"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]
+
+
+def preset_scan(cfg: Config, name: str):
+    """The scan filters of a /focus preset, without touching the running config."""
+    import dataclasses
+    sc = dataclasses.replace(cfg.scan)
+    for k, v in PRESETS[name]["values"].items():
+        if k == "dex":
+            sc.allowed_dexes = list(DEX_CHOICES[v])
+        elif k in SETTINGS and SETTINGS[k].section == "scan":
+            setattr(sc, SETTINGS[k].field, int(round(v)) if SETTINGS[k].is_int else v)
+    return sc
+
+
+def momentum_exits(cfg: Config) -> dict:
+    rn = cfg.runner
+    return {"take_profit_pct": rn.momentum_tp, "stop_loss_pct": rn.momentum_sl,
+            "trailing_stop_pct": rn.momentum_trail, "trailing_activate_pct": rn.momentum_trailstart,
+            "max_hold_min": rn.momentum_maxhold}
 
 
 def _dex_name(dexes: list[str]) -> str:
@@ -404,7 +430,13 @@ class SettingsStore:
             f"trail {r.trailing_stop_pct:g}% after +{r.trailing_activate_pct:g}% | "
             f"max {r.max_hold_min:g} min\n"
             f"<b>Buy size:</b> {r.position_size_sol:g} SOL\n\n"
-            "Tune with /set (keys starting with r, see /settings). "
+            + (f"📈 <b>+ Momentum ON:</b> also buys coins pumping right now (/focus momentum "
+               f"filters) with their own exits: +{rn.momentum_tp:g}% TP | -{rn.momentum_sl:g}% SL | "
+               f"trail {rn.momentum_trail:g}% after +{rn.momentum_trailstart:g}% | "
+               f"max {rn.momentum_maxhold:g} min. Off: <code>/set rmomentum 0</code>\n\n"
+               if rn.momentum else
+               "📈 Add momentum coins too: <code>/set rmomentum 1</code>\n\n")
+            + "Tune with /set (keys starting with r, see /settings). "
             "Off: <code>/runner off</code>.\n"
             "⚠️ In testing only ~1 in 6 buys won, but winners ran +100-300%. "
             "Expect many small losses. Use money you can lose.")

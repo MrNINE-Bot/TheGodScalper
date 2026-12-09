@@ -5,8 +5,9 @@ from tests.test_telegram import make_bot, snap, update
 
 
 def say(bot, fake, text):
+    n = len(fake.sent)
     bot.tg.handle_update(update(42, text))
-    return fake.sent[-1]["text"]
+    return "\n".join(m["text"] for m in fake.sent[n:]) or fake.sent[-1]["text"]
 
 
 def test_set_tp_sl_applies_and_persists(tmp_path):

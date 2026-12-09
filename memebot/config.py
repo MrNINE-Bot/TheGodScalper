@@ -66,6 +66,14 @@ class RunnerConfig:
     max_dip_pct: float = 20          # skip if price is more than this % below its high; 100 = off
     learn_auto: bool = False         # apply better rules found by the learner automatically
     learn_always: bool = False       # keep the chain feed + learning on outside runner mode
+    # 📈 Momentum add-on: in runner mode also buy coins pumping right now (DexScreener
+    # momentum filters, /focus momentum), each with its own quick exits
+    momentum: bool = False
+    momentum_tp: float = 40          # % take profit for momentum trades
+    momentum_sl: float = 20          # % stop loss
+    momentum_trail: float = 15       # % trailing stop ...
+    momentum_trailstart: float = 20  # ... once up this much
+    momentum_maxhold: float = 60     # minutes
 
 
 @dataclass

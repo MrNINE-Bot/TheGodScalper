@@ -7,8 +7,9 @@ from tests.test_telegram import make_bot, snap
 
 
 def say(bot, fake, text):
+    n = len(fake.sent)
     bot.tg.handle_update({"update_id": 1, "message": {"chat": {"id": 42}, "text": text}})
-    return fake.sent[-1]["text"]
+    return "\n".join(m["text"] for m in fake.sent[n:]) or fake.sent[-1]["text"]
 
 
 def raw_curve(real_tokens, vsol=40e9, vtok=800e12, complete=0):

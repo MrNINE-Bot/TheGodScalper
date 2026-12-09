@@ -63,6 +63,21 @@ def esc(s) -> str:
     return html.escape(str(s))
 
 
+def split_message(text: str, limit: int = 4000) -> list[str]:
+    """Split long messages at blank lines / line ends so no HTML tag is cut in half."""
+    chunks: list[str] = []
+    while len(text) > limit:
+        cut = text.rfind("\n\n", 0, limit)
+        if cut <= 0:
+            cut = text.rfind("\n", 0, limit)
+        if cut <= 0:
+            cut = limit
+        chunks.append(text[:cut])
+        text = text[cut:].lstrip("\n")
+    chunks.append(text)
+    return chunks
+
+
 class Telegram:
     def __init__(self, token: str, chat_id: str | None, session: requests.Session | None = None,
                  claim_file: str | None = None):
@@ -93,7 +108,7 @@ class Telegram:
 
     def send_now(self, text: str, buttons: list | None = None):
         """buttons: rows of (label, command) shown under the message."""
-        chunks = [text[i:i + 4000] for i in range(0, len(text), 4000)] or [""]
+        chunks = split_message(text)
         for n, chunk in enumerate(chunks):
             params = dict(chat_id=self.chat_id, text=chunk, parse_mode="HTML",
                           disable_web_page_preview=True)

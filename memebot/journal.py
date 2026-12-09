@@ -58,12 +58,12 @@ class TradeJournal:
 
     def opened(self, token: str, symbol: str, quote: float, fill: float, sol: float,
                live: bool, feats: list | None = None, feat_names: list | None = None,
-               rule: str = "", kols: list | None = None):
+               rule: str = "", kols: list | None = None, source: str = ""):
         with self.lock:
             self.open[token] = {
                 "mint": token, "symbol": symbol, "t_in": time.time(), "sol_in": sol,
                 "quote_in": quote, "fill_in": fill, "live": live, "rule": rule,
-                "source": "kol" if kols else "runner", "kols": list(kols or []),
+                "source": source or ("kol" if kols else "runner"), "kols": list(kols or []),
                 "feats": dict(zip(feat_names, feats)) if feats and feat_names else {}}
             self._save_open()
 

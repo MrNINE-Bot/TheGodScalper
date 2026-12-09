@@ -194,6 +194,24 @@ Checked and **not** added: pausing after a losing streak. On six live sessions
 the next trade after a losing run did no worse than after a winning run, so a
 pause would have skipped winners. The daily loss limit still applies.
 
+### 📈 Runner + Momentum (`/set rmomentum 1`)
+In runner mode the bot can also buy coins that are pumping **right now** (the
+`/focus momentum` filters: pump.fun coins, 5 min pump ≥ 8%, ≥ 50 buys, buy/sell
+≥ 1.5, ≥ $50k volume). Momentum trades get their **own quicker exits**, while
+runner trades keep theirs (+300% TP):
+
+| Key | Momentum trades | Default |
+|---|---|---|
+| `mtp` | take profit | 40% |
+| `msl` | stop loss | 20% |
+| `mtrail` / `mtrailstart` | trailing stop / once up | 15% / 20% |
+| `mmaxhold` | max hold | 60 min |
+
+Both share max open positions, buy size and the daily loss limit. Momentum
+trades are recorded in the trade journal (`/learn trades`) as "momentum".
+Untested on history (DexScreener has no replay), so try it in paper mode first.
+Few coins pass the momentum filters, so expect only a few momentum trades a day.
+
 ### 👑 KOL copy mode (`/kol`)
 Follows wallets you choose (KOLs, traders you trust) and buys pump.fun coins
 right after they buy, straight from the chain feed.
