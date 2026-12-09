@@ -207,6 +207,10 @@ class ChainLaunches:
         self.kols: dict[str, str] = {}
         self.kol_events: deque = deque(maxlen=5000)   # KolTrade, newest last
         self.on_kol = None                              # callback() on every KOL trade
+        # coins we hold: live price from every trade, for fast stop-losses
+        self.held: set[str] = set()
+        self.held_curves: dict = {}                     # mint -> (time, Curve)
+        self.on_held = None                             # callback() on a trade of a held coin
 
     # ---- decoding ----
     def handle_event(self, b: bytes, now: float | None = None):
@@ -230,6 +234,8 @@ class ChainLaunches:
             user = _pk(b[57:89])
             if user in self.kols:
                 self._kol_trade(b, mint, user, sol, bool(is_buy), now)
+            if mint in self.held and len(b) >= 129:
+                self._held_trade(b, mint, now)
             c = self.coins.get(mint)
             if not c:
                 return
@@ -263,6 +269,26 @@ class ChainLaunches:
                     c.max_net_after = max(c.max_net_after, c.net_sol)
 
     # ---- KOL copy mode ----
+    def _held_trade(self, b: bytes, mint: str, now: float):
+        from .pumpfun import Curve
+        _ts, vsol, vtok, rsol, rtok = struct.unpack_from("<qQQQQ", b, 89)
+        if not vtok:
+            return
+        progress = max(0.0, min(100.0, 100 * (1 - rtok / CURVE_TOKENS)))
+        self.held_curves[mint] = (now, Curve((vsol / 1e9) / (vtok / 1e6), progress,
+                                             rtok == 0, rsol / 1e9))
+        if self.on_held:
+            try:
+                self.on_held()
+            except Exception:
+                log.exception("on_held callback")
+
+    def fresh_curves(self, max_age: float = 15, now: float | None = None) -> dict:
+        """Live curve state of held coins from their latest trade (if recent)."""
+        now = now or time.time()
+        return {m: c for m, (t, c) in list(self.held_curves.items())
+                if m in self.held and now - t <= max_age}
+
     def _kol_trade(self, b: bytes, mint: str, user: str, sol: float, is_buy: bool, now: float):
         price = progress = 0.0
         if len(b) >= 129:            # curve reserves right after the trade

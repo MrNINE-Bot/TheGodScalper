@@ -90,6 +90,9 @@ class Bot:
         self.chain.kols = self._load_kols()
         self.kol_wake = threading.Event()
         self.chain.on_kol = self.kol_wake.set
+        self.exit_wake = threading.Event()   # a held coin traded on-chain: check its exits now
+        self.chain.on_held = self.exit_wake.set
+        self.chain.on_held = self.exit_wake.set
         self.trade_lock = threading.RLock()   # main loop and KOL thread never trade at once
         self.tg = self._setup_telegram()
 
@@ -303,6 +306,24 @@ class Bot:
         lines += ["", "/kol add ADDRESS NAME | /kol remove NAME | /set kolmin 2"]
         btn = [[("👑 Turn ON", "/kol on") if not k.enabled else ("🧊 Turn OFF", "/kol off")]]
         return "\n".join(lines), btn
+
+    def _fast_exit_loop(self):
+        """Stop-losses on every on-chain trade of a held coin, not just every scan."""
+        while self.running:
+            if not self.exit_wake.wait(5):
+                continue
+            self.exit_wake.clear()
+            try:
+                self.chain.held = set(self.pf.positions)
+                curves = self.chain.fresh_curves()
+                if curves:
+                    with self.trade_lock:
+                        for token in curves:
+                            if token in self.pf.positions:
+                                self.manage_positions({}, curves=curves, only=token)
+            except Exception:
+                log.exception("fast exit check failed")
+            time.sleep(0.3)                    # busy coins trade many times a second
 
     def _kol_loop(self):
         while self.running:
@@ -546,6 +567,7 @@ class Bot:
                         f"Cash {self.pf.cash_sol:.4f} SOL, {len(self.pf.positions)} open."
                         f"{wline}\n/help")
         threading.Thread(target=self._kol_loop, daemon=True).start()
+        threading.Thread(target=self._fast_exit_loop, daemon=True).start()
         while self.running:
             t0 = time.time()
             try:
@@ -575,8 +597,10 @@ class Bot:
         self.running = False
         self.wake.set()
         self.kol_wake.set()
+        self.exit_wake.set()
 
     def tick(self):
+        self.chain.held = set(self.pf.positions)
         candidates, launch_mints, x_mints = [], [], []
         sc = self.cfg.scan
         self.xbuzz.window, self.xbuzz.min_followers = sc.x_window_min * 60, sc.x_min_followers
@@ -853,6 +877,7 @@ class Bot:
                 exits=dict(exits or {}),
                 source=source or ("kol" if kols else "runner" if feats is not None else "")),
                 sig=fill.sig, reason=why)
+        self.chain.held = set(self.pf.positions)            # fast stop-loss from live trades
         if feats is not None or kols or source:             # runner / KOL / momentum: learn from it
             try:
                 self.journal.opened(token, symbol, price, fill.price, fill.sol,

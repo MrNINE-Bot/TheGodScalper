@@ -266,3 +266,36 @@ def test_broken_config_is_repaired(tmp_path):
         cfg = repair_config(str(bad), e)
     assert cfg.execution.mode == "paper"
     assert "0,05" in (tmp_path / "config.broken.toml").read_text()
+
+
+def test_fast_stop_loss_from_live_trades(tmp_path, monkeypatch):
+    """A held coin's on-chain trades feed its price straight into the exit check."""
+    import struct
+    from memebot import bot as botmod
+    from memebot.chainfeed import TRADE_EVENT
+    from memebot.pumpfun import Curve
+    from memebot.solkeys import b58decode
+    from tests.test_telegram import make_bot
+    bot, fake = make_bot(tmp_path)
+    monkeypatch.setattr(bot.safety, "is_safe", lambda t: (True, "ok"))
+    mint = "8dthqT5Sxgg6SVam69LsAecVf4JCTcnPtX9K6HcZpump"
+    assert bot._buy(mint, "FAST", 3e-8, "test", feats=[0] * 3)
+    assert mint in bot.chain.held
+    woke = []
+    bot.chain.on_held = lambda: woke.append(1)
+
+    def trade(vsol, vtok):
+        b = TRADE_EVENT + b58decode(mint) + struct.pack("<QQB", 10**9, 10**6, 0) \
+            + b"\1" * 32 + struct.pack("<qQQQQ", 0, int(vsol), int(vtok), 5 * 10**9, 10**14)
+        bot.chain.handle_event(b)
+
+    trade(30e9, 1000e12)                          # 3e-8: no change
+    assert woke and abs(bot.chain.fresh_curves()[mint].price_sol - 3e-8) < 1e-12
+    bot.manage_positions({}, curves=bot.chain.fresh_curves(), only=mint)
+    assert mint in bot.pf.positions
+    trade(19e9, 1000e12)                          # 1.9e-8 = -37%: below the stop loss
+    bot.manage_positions({}, curves=bot.chain.fresh_curves(), only=mint)
+    assert mint not in bot.pf.positions
+    assert "stop loss" in bot.pf.trades[-1].reason
+    monkeypatch.setattr(botmod.time, "time", lambda: 1e12)   # old prices are not used
+    assert bot.chain.fresh_curves() == {}
