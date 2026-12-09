@@ -146,7 +146,19 @@ def _fill(dc_type, data: dict):
 def load_config(path: str | Path | None) -> Config:
     raw: dict = {}
     if path and Path(path).exists():
-        raw = tomllib.loads(Path(path).read_text())
+        text = Path(path).read_text(encoding="utf-8-sig")
+        try:
+            raw = tomllib.loads(text)
+        except tomllib.TOMLDecodeError as e:
+            import re
+            m = re.search(r"line (\d+)", str(e))
+            line = getattr(e, "lineno", None) or (int(m.group(1)) if m else None)
+            bad = text.splitlines()[line - 1] if line and line <= len(text.splitlines()) else ""
+            raise SystemExit(
+                f"\n{path} has a typo on line {line}:\n    {bad}\n"
+                "Numbers need no quotes or % sign (take_profit_pct = 30), use a dot for decimals "
+                "(0.05, not 0,05), words need quotes (mode = \"paper\"), true/false are lowercase.\n"
+                "Fix that line, save the file and start the bot again.") from None
     cfg = Config(
         scan=_fill(ScanConfig, raw.get("scan", {})),
         runner=_fill(RunnerConfig, raw.get("runner", {})),
