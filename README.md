@@ -307,6 +307,11 @@ Other systems: put the token in `dipcaller_token.txt` (or env `MEMEBOT_DIPCALLER
 and run `python -m memebot.dipcaller`. It can run at the same time as memebot.
 It only sees coins that graduate while it's running, so the first calls come after 10+ min.
 
+**Disconnecting every few seconds** ("Invalid close opcode 1006")? That's the free public
+RPC cutting the stream. Get a free RPC (no card) at **helius.dev**: sign up, copy your
+**Mainnet RPC URL** (`https://mainnet.helius-rpc.com/?api-key=...`), and save it as
+**`rpc_url.txt`** in the bot folder (one line, git-ignored). Restart; both bots use it.
+
 Commands: `/status`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, cooldown), `/pause`, `/resume`.
 

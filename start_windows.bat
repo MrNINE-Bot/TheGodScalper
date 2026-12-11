@@ -13,6 +13,7 @@ if exist wallet_key.txt (
   set /p MEMEBOT_PRIVATE_KEY=<wallet_key.txt
   echo Wallet key found - set mode = "live" in config.toml to trade real SOL.
 )
+if exist rpc_url.txt set /p MEMEBOT_RPC_URL=<rpc_url.txt
 :loop
 echo Starting memebot... (close this window to stop)
 python -m memebot

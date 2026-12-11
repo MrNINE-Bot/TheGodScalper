@@ -9,6 +9,7 @@ if not exist dipcaller_token.txt (
   call echo %%TOKEN%%> dipcaller_token.txt
 )
 python -m pip install -q requests websocket-client
+if exist rpc_url.txt set /p MEMEBOT_RPC_URL=<rpc_url.txt
 :loop
 echo Starting dip caller... (close this window to stop)
 python -m memebot.dipcaller

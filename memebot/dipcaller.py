@@ -413,7 +413,12 @@ def name_lookup(mint: str) -> str:
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s",
                         datefmt="%H:%M:%S")
-    rpc = os.getenv("MEMEBOT_RPC_URL", "https://api.mainnet-beta.solana.com")
+    rpc = os.getenv("MEMEBOT_RPC_URL", "").strip()
+    if not rpc and Path("rpc_url.txt").exists():
+        rpc = Path("rpc_url.txt").read_text(encoding="utf-8-sig").strip()
+    if not rpc:
+        rpc = "https://api.mainnet-beta.solana.com"
+        log.info("Using the free public RPC (drops often). A free Helius RPC in rpc_url.txt fixes that.")
     url = rpc.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
     token = os.getenv("MEMEBOT_DIPCALLER_TOKEN")
     if not token and Path("dipcaller_token.txt").exists():
