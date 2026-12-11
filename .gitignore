@@ -15,3 +15,7 @@ runner_data/
 smart_wallets.json*
 kol_wallets.json
 state_live.json*
+dipcaller_token.txt
+dipcaller_chat.txt
+dipcalls.jsonl
+dipcaller_pools.json*

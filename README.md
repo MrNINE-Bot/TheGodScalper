@@ -283,6 +283,33 @@ Uses the live stream, one leaderboard page every 30 min, trending every 2 min an
 smart-money checks (a few thousand requests/day at most; the free limit is 50,000, max 2/s,
 which the bot respects). The API is read-only: it can't trade.
 
+## 📉 Dip caller (separate alert-only bot)
+A second, separate Telegram bot that **only sends alerts, it never buys or sells**.
+It watches pump.fun coins **after they graduate to PumpSwap** (straight from the chain,
+free RPC) and calls a dip when a coin that ran up has pulled back and buyers are coming back:
+- it graduated at least 10 min ago and ran to at least 1.5x its graduation market cap
+- it's now 35-70% below its high, and bouncing at least 5% off the low
+- in the last 3 min: at least 6 different buyers and more SOL in than out
+- at least 40 SOL in the pool
+
+Every call is **scored**: a win if it goes +20% before -20% (within 60 min). You get a
+follow-up after 15 min and when it's scored, and `/stats` shows the running scorecard.
+**The rules are not proven yet** — trust the scorecard, not the alert.
+
+**Setup (Windows):**
+1. In Telegram open **@BotFather**, send `/newbot`, and copy the token. It must be a
+   **new** bot, not the memebot one (Telegram lets only one program read a bot's messages).
+2. Double-click **`start_dipcaller.bat`** and paste the new token when asked
+   (saved in `dipcaller_token.txt`, git-ignored).
+3. Open your new bot in Telegram and send `/start`.
+
+Other systems: put the token in `dipcaller_token.txt` (or env `MEMEBOT_DIPCALLER_TOKEN`)
+and run `python -m memebot.dipcaller`. It can run at the same time as memebot.
+It only sees coins that graduate while it's running, so the first calls come after 10+ min.
+
+Commands: `/status`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
+names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, cooldown), `/pause`, `/resume`.
+
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
    Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.

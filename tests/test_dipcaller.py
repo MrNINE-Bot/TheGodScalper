@@ -1,0 +1,110 @@
+import base64
+import struct
+
+from memebot.solkeys import b58decode
+from memebot.dipcaller import BUY, CREATE_POOL, SELL, WSOL, DipCaller
+
+POOL = b58decode("3LTrpBmaGjDb7vZp3LTrpBmaGjDb7vZp3LTrpBmaGjD")[:32].ljust(32, b"\1")
+MINT = bytes(range(1, 33))
+SOLB = b58decode(WSOL)
+
+
+def create_event(pb, pq):
+    b = bytearray(205)
+    b[:8] = CREATE_POOL
+    b[50:82] = MINT
+    b[82:114] = SOLB
+    b[114], b[115] = 6, 9
+    struct.pack_into("<QQ", b, 132, pb, pq)
+    b[173:205] = POOL
+    return bytes(b)
+
+
+def trade_event(buy, mcap, liq_sol, sol, user):
+    """Event whose reserves AFTER the trade give this market cap (SOL) and pool size."""
+    pq_after = int(liq_sol * 1e9)
+    pb_after = int(pq_after * 1e6 / mcap)
+    q = int(sol * 1e9)
+    amt = 10_000
+    pb, pq = (pb_after + amt, pq_after - q) if buy else (pb_after - amt, pq_after + q)
+    b = bytearray(184)
+    b[:8] = BUY if buy else SELL
+    struct.pack_into("<Q", b, 16, amt)
+    struct.pack_into("<QQQ", b, 48, pb, pq, q)
+    b[120:152] = POOL
+    b[152:184] = bytes([user]) * 32
+    return bytes(b)
+
+
+def logs(*events):
+    return ["Program log: Instruction: Buy"] + ["Program data: " + base64.b64encode(e).decode() for e in events]
+
+
+def run_dip(dc, t0):
+    dc.handle_logs(logs(create_event(int(2e14), int(80e9))), t0)            # graduates at 400 SOL mcap
+    dc.handle_logs(logs(trade_event(True, 1000, 120, 2, 1)), t0 + 60)        # runs to 1000
+    dc.handle_logs(logs(trade_event(False, 500, 85, 3, 2)), t0 + 12 * 60)    # dumps 50%
+    for i in range(7):                                                       # buyers come back
+        dc.handle_logs(logs(trade_event(True, 500 + 8 * (i + 1), 85 + i, 0.5, 10 + i)), t0 + 14 * 60 + i)
+
+
+def test_calls_a_dip_and_scores_it(tmp_path):
+    sent = []
+    dc = DipCaller(send=sent.append, calls_path=str(tmp_path / "calls.jsonl"))
+    t0 = 1_000_000.0
+    dc.check(t0 + 30)
+    assert not sent                                     # too young, no run yet
+    run_dip(dc, t0)
+    dc.check(t0 + 14 * 60 + 10)
+    assert len(sent) == 1 and "DIP CALL" in sent[0] and "Down <b>44%" in sent[0]
+    dc.check(t0 + 14 * 60 + 20)
+    assert len(sent) == 1                               # no repeat call
+    dc.handle_logs(logs(trade_event(True, 700, 100, 1, 50)), t0 + 20 * 60)
+    dc.check(t0 + 20 * 60 + 1)
+    assert "scored <b>win</b>" in sent[-1]
+    assert "1 wins / 0 losses" in dc.stats()
+    # the scorecard survives a restart
+    again = DipCaller(send=sent.append, calls_path=str(tmp_path / "calls.jsonl"))
+    assert again.calls[-1].outcome == "win"
+
+
+def test_no_call_while_sellers_dominate(tmp_path):
+    sent = []
+    dc = DipCaller(send=sent.append, calls_path=None)
+    t0 = 2_000_000.0
+    dc.handle_logs(logs(create_event(int(2e14), int(80e9))), t0)
+    dc.handle_logs(logs(trade_event(True, 1000, 120, 2, 1)), t0 + 60)
+    dc.handle_logs(logs(trade_event(False, 450, 85, 3, 2)), t0 + 12 * 60)
+    dc.handle_logs(logs(trade_event(True, 500, 86, 0.2, 3)), t0 + 14 * 60)
+    dc.handle_logs(logs(trade_event(False, 495, 85, 5, 4)), t0 + 14 * 60 + 5)
+    dc.check(t0 + 14 * 60 + 10)
+    assert not sent
+    assert "few buyers" in dc.why_not(next(iter(dc.pools.values())), t0 + 14 * 60 + 10)
+
+
+def test_hand_made_pools_and_other_pairs_are_ignored():
+    dc = DipCaller(send=lambda m: None, calls_path=None)
+    dc.handle_logs(logs(create_event(int(2e14), int(5e9))), 0)              # only 5 SOL: not a graduation
+    b = bytearray(create_event(int(2e14), int(80e9)))
+    b[82:114] = bytes(32)                                                   # not paired with SOL
+    dc.handle_logs(logs(bytes(b)), 0)
+    assert not dc.pools
+
+
+def test_set_rule():
+    dc = DipCaller(send=lambda m: None, calls_path=None)
+    assert "dipmin = 40" in dc.set_rule("dipmin 40")
+    assert dc.rules.dip_min == 40
+    assert dc.set_rule("buyers 4").endswith("4") and dc.rules.min_buyers == 4
+    assert "Usage" in dc.set_rule("nonsense 3")
+    assert "not a number" in dc.set_rule("dipmin abc")
+
+
+def test_watched_coins_survive_restart(tmp_path):
+    path = str(tmp_path / "pools.json")
+    dc = DipCaller(send=lambda m: None, calls_path=None, pools_path=path)
+    run_dip(dc, 1_000_000.0)
+    dc.check(1_000_000.0 + 14 * 60 + 10)
+    again = DipCaller(send=lambda m: None, calls_path=None, pools_path=path)
+    p = next(iter(again.pools.values()))
+    assert round(p.peak) == 1000 and len(p.trades) == 9 and p.calls == 1

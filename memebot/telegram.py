@@ -93,6 +93,9 @@ class Telegram:
         self.offset = 0
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
+        self.help = HELP           # other bots (dipcaller) swap in their own help + menu
+        self.menu = MENU
+        self.name = "memebot"
 
     # ---- low level ----
     def _call(self, method: str, http_timeout: float = 15, **params):
@@ -135,7 +138,7 @@ class Telegram:
             me = self._call("getMe")
             try:
                 self._call("setMyCommands",
-                           commands=[{"command": c, "description": d} for c, d in MENU])
+                           commands=[{"command": c, "description": d} for c, d in self.menu])
             except Exception as e:
                 log.debug("setMyCommands failed: %s", e)
             log.info("telegram connected as @%s", me.get("username"))
@@ -203,8 +206,8 @@ class Telegram:
             if self.claim_file:
                 Path(self.claim_file).write_text(sender)
             log.info("telegram owner linked: chat %s", sender)
-            self.send("🔗 <b>Linked!</b> This chat now controls memebot. "
-                      "Other chats are ignored.\n\n" + HELP)
+            self.send("🔗 <b>Linked!</b> This chat now controls " + self.name + ". "
+                      "Other chats are ignored.\n\n" + self.help)
             return
         if sender != self.chat_id:
             return  # ignore strangers
@@ -217,7 +220,7 @@ class Telegram:
         cmd = cmd.split("@")[0].lower()   # handle /status@MyBot
         fn = self.handlers.get(cmd)
         try:
-            reply = fn(arg) if fn else HELP
+            reply = fn(arg) if fn else self.help
         except Exception as e:
             log.exception("command /%s failed", cmd)
             reply = f"⚠️ /{esc(cmd)} failed: {esc(e)}"
