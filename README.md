@@ -318,6 +318,12 @@ RPC cutting the stream. Get a free RPC (no card) at **helius.dev**: sign up, cop
 Commands: `/status`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 
+## 🧠 Thesis on every buy
+Each BUY message in Telegram now includes a short thesis: the idea, the signals that fired,
+safety check, main risk, exit plan and an honest track-record line. Below it is a
+**copy-ready post** (tap to copy) with a disclosure that your bot holds the coin, in case you
+want to post a call yourself. The bot never posts anything publicly.
+
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
    Send it only what you can afford to lose, e.g. 0.3-0.5 SOL.

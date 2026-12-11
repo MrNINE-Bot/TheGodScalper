@@ -887,11 +887,20 @@ class Bot:
                 log.warning("trade journal: %s", e)
         log.info("BUY  %-10s %.4f SOL @ %.3e | %s | %s | %s",
                  symbol, fill.sol, fill.price, why, sreason, token)
-        self.notify(
-            f"🛒 <b>BUY {_dex_link(token, symbol)}</b>  {fill.sol:.4f} SOL\n"
-            f"{esc(why)}\nRugCheck: {esc(sreason)}\n"
-            f"TP +{r.take_profit_pct:.0f}% | SL -{r.stop_loss_pct:.0f}% | "
-            f"cash left {self.pf.cash_sol:.4f} SOL" + self._sig_line(fill.sig))
+        text = (f"🛒 <b>BUY {_dex_link(token, symbol)}</b>  {fill.sol:.4f} SOL\n"
+                f"{esc(why)}\nRugCheck: {esc(sreason)}\n"
+                f"TP +{r.take_profit_pct:.0f}% | SL -{r.stop_loss_pct:.0f}% | "
+                f"cash left {self.pf.cash_sol:.4f} SOL" + self._sig_line(fill.sig))
+        try:                                                  # thesis + copy-ready post, same message
+            from .thesis import build
+            private, post = build(symbol, token, why, sreason, r,
+                                  source or ("kol" if kols else "runner" if feats is not None else ""),
+                                  self.cfg.execution.mode)
+            text += ("\n\n" + private + "\n\n📋 <b>Copy to post yourself</b> (tap to copy):\n"
+                     f"<code>{esc(post)}</code>")
+        except Exception as e:
+            log.warning("thesis: %s", e)
+        self.notify(text)
         return True
 
     @staticmethod
