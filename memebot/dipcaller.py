@@ -419,6 +419,14 @@ def main():
     if not rpc:
         rpc = "https://api.mainnet-beta.solana.com"
         log.info("Using the free public RPC (drops often). A free Helius RPC in rpc_url.txt fixes that.")
+    else:
+        from urllib.parse import urlparse
+        host = urlparse(rpc).hostname
+        if not rpc.startswith(("https://", "http://")) or not host:
+            log.error("rpc_url.txt doesn't look like a URL. It should be ONE line like "
+                      "https://mainnet.helius-rpc.com/?api-key=... (the Mainnet RPC URL from Helius).")
+        else:
+            log.info("Using your RPC: %s (key hidden)", host)
     url = rpc.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
     token = os.getenv("MEMEBOT_DIPCALLER_TOKEN")
     if not token and Path("dipcaller_token.txt").exists():
