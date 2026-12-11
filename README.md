@@ -289,7 +289,10 @@ It watches pump.fun coins **after they graduate to PumpSwap** (straight from the
 free RPC) and calls a dip when a coin that ran up has pulled back and buyers are coming back:
 - it graduated at least 10 min ago and ran to at least 1.5x its graduation market cap
 - it's now 35-70% below its high, and bouncing at least 5% off the low
-- in the last 3 min: at least 6 different buyers and more SOL in than out
+- in the last 3 min: at least 6 different **real** buyers and more real SOL in than out
+- **fake volume is ignored**: wallets that buy AND sell (wash trading / volume bots), dust buys
+  under 0.05 SOL, and lots of same-size bot trades don't count; if over 40% of the volume is
+  fake, no call (`/set maxfake 100` turns this off, `/set minbuy 0.1` raises the dust limit)
 - at least 40 SOL in the pool
 
 Every call is **scored**: a win if it goes +20% before -20% (within 60 min). You get a
@@ -313,7 +316,7 @@ RPC cutting the stream. Get a free RPC (no card) at **helius.dev**: sign up, cop
 **`rpc_url.txt`** in the bot folder (one line, git-ignored). Restart; both bots use it.
 
 Commands: `/status`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
-names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, cooldown), `/pause`, `/resume`.
+names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).

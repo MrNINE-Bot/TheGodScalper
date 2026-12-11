@@ -108,3 +108,28 @@ def test_watched_coins_survive_restart(tmp_path):
     again = DipCaller(send=lambda m: None, calls_path=None, pools_path=path)
     p = next(iter(again.pools.values()))
     assert round(p.peak) == 1000 and len(p.trades) == 9 and p.calls == 1
+
+
+def test_fake_volume_is_ignored(tmp_path):
+    """A volume bot buying and selling the same coin, plus dust buys, must not trigger a call."""
+    sent = []
+    dc = DipCaller(send=sent.append, calls_path=None)
+    t0 = 3_000_000.0
+    dc.handle_logs(logs(create_event(int(2e14), int(80e9))), t0)
+    dc.handle_logs(logs(trade_event(True, 1000, 120, 2, 1)), t0 + 60)
+    dc.handle_logs(logs(trade_event(False, 500, 85, 3, 2)), t0 + 12 * 60)
+    price = 500
+    for i in range(10):                     # 5 bot wallets each buy AND sell, slowly pushing price up
+        price += 5
+        dc.handle_logs(logs(trade_event(True, price, 86, 2, 20 + i % 5)), t0 + 14 * 60 + 2 * i)
+        dc.handle_logs(logs(trade_event(False, price - 1, 86, 1.9, 20 + i % 5)), t0 + 14 * 60 + 2 * i + 1)
+    for i in range(8):                      # dust buys from many wallets
+        price += 1
+        dc.handle_logs(logs(trade_event(True, price, 86, 0.01, 40 + i)), t0 + 14 * 60 + 30 + i)
+    now = t0 + 14 * 60 + 40
+    p = next(iter(dc.pools.values()))
+    f = dc.flow(p, now)
+    assert f["fake_pct"] > 90 and f["buyers"] == 0
+    dc.check(now)
+    assert not sent
+    assert dc.why_not(p, now) == "fake volume"

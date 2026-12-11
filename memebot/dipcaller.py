@@ -51,6 +51,8 @@ class DipRules:
     window_min: float = 3        # look at the last 3 minutes of trades:
     min_buyers: int = 6          #   at least this many different buyers
     min_liq_sol: float = 40      # SOL in the pool (thin pools can't be traded)
+    min_buy_sol: float = 0.05    # smaller buys don't count as a real buyer (dust / volume bots)
+    max_fake_pct: float = 40     # skip if more than this % of the volume is fake (wash or bot trades)
     cooldown_min: float = 30     # don't call the same coin again for this long
     max_calls: int = 2           # per coin
 
@@ -64,6 +66,8 @@ RULE_HELP = {
     "buyers": ("min_buyers", "different buyers in the last minutes"),
     "window": ("window_min", "minutes of trades to look at"),
     "liq": ("min_liq_sol", "min SOL in the pool"),
+    "minbuy": ("min_buy_sol", "smallest buy (SOL) that counts as a real buyer"),
+    "maxfake": ("max_fake_pct", "max % fake volume (wallets buying AND selling, bot-sized trades)"),
     "cooldown": ("cooldown_min", "minutes before the same coin can be called again"),
 }
 
@@ -207,6 +211,29 @@ class DipCaller:
             elif head == SELL:
                 self.on_trade(b, now, False)
 
+    # ---------- fake volume ----------
+    def flow(self, p: Pool, now: float) -> dict:
+        """Who really traded in the window. Fake volume = wallets that both bought and sold
+        (wash trading / volume bots) + dust buys + many trades of the exact same size (bots)."""
+        r = self.rules
+        recent = [x for x in p.trades if x[0] >= now - r.window_min * 60]
+        per: dict[str, list[float]] = {}
+        sizes: dict[float, int] = {}
+        for t, sol, buy, user in recent:
+            b_s = per.setdefault(user, [0.0, 0.0])
+            b_s[0 if buy else 1] += sol
+            sizes[round(sol, 3)] = sizes.get(round(sol, 3), 0) + 1
+        total = sum(x[1] for x in recent) or 1e-9
+        wash = sum(2 * min(b, s) for b, s in per.values())           # bought AND sold
+        dust = sum(x[1] for x in recent if x[2] and x[1] < r.min_buy_sol)
+        top_size, top_n = max(sizes.items(), key=lambda kv: kv[1], default=(0, 0))
+        same = top_size * top_n if top_n >= 8 and top_n >= 0.3 * len(recent) else 0  # bot-sized trades
+        fake = min(total, wash + dust + same)
+        real = {u for u, (b, s) in per.items() if b >= r.min_buy_sol and s < 0.5 * b}
+        return {"buyers": len(real), "fake_pct": 100 * fake / total,
+                "in": sum(per[u][0] for u in real), "out": sum(s for b, s in per.values() if s > b),
+                "net": sum(per[u][0] for u in real) - sum(s - b for b, s in per.values() if s > b)}
+
     # ---------- the dip rule ----------
     def why_not(self, p: Pool, now: float) -> str | None:
         """None if this is a dip worth calling, else the reason it is not."""
@@ -222,12 +249,12 @@ class DipCaller:
             return "no bounce"
         if p.liq < r.min_liq_sol:
             return "thin pool"
-        recent = [x for x in p.trades if x[0] >= now - r.window_min * 60]
-        buyers = {x[3] for x in recent if x[2]}
-        net = sum(x[1] if x[2] else -x[1] for x in recent)
-        if len(buyers) < r.min_buyers:
+        f = self.flow(p, now)
+        if f["fake_pct"] > r.max_fake_pct:
+            return "fake volume"
+        if f["buyers"] < r.min_buyers:
             return "few buyers"
-        if net <= 0:
+        if f["net"] <= 0:
             return "more selling"
         if p.calls >= r.max_calls or now - p.last_call < r.cooldown_min * 60:
             return "called already"
@@ -259,17 +286,15 @@ class DipCaller:
                  hi=p.price, lo=p.price)
         self.calls.append(c)
         self._save(c)
-        recent = [x for x in p.trades if x[0] >= now - self.rules.window_min * 60]
-        buys = sum(x[1] for x in recent if x[2])
-        sells = sum(x[1] for x in recent if not x[2])
+        f = self.flow(p, now)
         st = self.stats_line()
         self.send(
             f"📉➡️📈 <b>DIP CALL</b> {esc(name) or p.mint[:6]}\n"
             f"Down <b>{dip:.0f}%</b> from its high, bouncing "
             f"+{(p.price / p.low_since_peak - 1) * 100:.0f}% off the low\n"
             f"Market cap {p.price:,.0f} SOL (high {p.peak:,.0f}) | pool {p.liq:,.0f} SOL\n"
-            f"Last {self.rules.window_min:g} min: {len({x[3] for x in recent if x[2]})} buyers, "
-            f"{buys:.1f} SOL in / {sells:.1f} SOL out\n"
+            f"Last {self.rules.window_min:g} min: {f['buyers']} real buyers, "
+            f"{f['in']:.1f} SOL in / {f['out']:.1f} SOL out, fake volume {f['fake_pct']:.0f}% (ignored)\n"
             f"Graduated {(now - p.created) / 60:.0f} min ago\n"
             f"<code>{p.mint}</code>\n"
             f"https://dexscreener.com/solana/{p.mint}\n"
@@ -336,7 +361,7 @@ class DipCaller:
             near = []
             for p in self.pools.values():
                 why = self.why_not(p, now)
-                if why in ("no bounce", "few buyers", "more selling"):
+                if why in ("no bounce", "few buyers", "more selling", "fake volume"):
                     near.append(f"{p.mint[:6]} ({why})")
         drops = sum(1 for t in self.drops if t > now - 300)
         return (f"<b>🔎 Dip caller</b> {'⏸ paused' if self.paused else '▶️ watching'}\n"
