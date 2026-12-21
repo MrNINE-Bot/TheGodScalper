@@ -189,6 +189,8 @@ class KolTrade:
 class ChainLaunches:
     def __init__(self, rpc_url: str, smart_path=None):
         self.url = ws_url(rpc_url)
+        from .rpcpool import WsFailover
+        self.rpc = WsFailover(self.url)        # Helius etc. first, public RPC if it times out
         self.smart = SmartWallets(smart_path)
         self.coins: dict[str, CoinStats] = {}
         self.dev_launches: deque = deque()          # (time, dev)
@@ -450,7 +452,7 @@ class ChainLaunches:
         while not self._stop.is_set():
             ws = None
             try:
-                ws = websocket.create_connection(self.url, timeout=30)
+                ws = websocket.create_connection(self.rpc.url, timeout=30)
                 ws.send(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "logsSubscribe",
                                     "params": [{"mentions": [PUMP_PROGRAM]},
                                                {"commitment": "confirmed"}]}))
@@ -461,6 +463,8 @@ class ChainLaunches:
                 self.live_since = self.live_since or time.time()
                 log.info("chain feed: streaming pump.fun launches and trades")
                 while not self._stop.is_set():
+                    if self.rpc.time_to_go_back():
+                        break                              # reconnect to your own RPC
                     try:
                         msg = json.loads(ws.recv())
                     except websocket.WebSocketTimeoutException:
@@ -474,11 +478,13 @@ class ChainLaunches:
             except Exception as e:
                 self.error = str(e)[:120]
                 self.drops.append(time.time())
+                if self.rpc.failed(e):
+                    backoff = 1                            # switched RPC: reconnect right away
                 n = self.recent_drops()
                 if n >= UNSTABLE_DROPS:
                     log.warning("chain feed disconnected (%s), retry in %ss. %d drops in %d min: "
-                                "runner buys paused until it is steady. Your RPC is dropping the "
-                                "stream; a free Helius RPC in MEMEBOT_RPC_URL fixes this (see README).",
+                                "runner buys paused until it is steady. If this keeps happening, "
+                                "your RPC is dropping the stream or rate-limiting you (see README).",
                                 self.error, backoff, n, UNSTABLE_SEC // 60)
                 else:
                     log.warning("chain feed disconnected (%s), retry in %ss", self.error, backoff)
@@ -489,7 +495,7 @@ class ChainLaunches:
                 except Exception:
                     pass
             self._stop.wait(backoff)
-            backoff = min(backoff * 2, 60)
+            backoff = min(max(backoff, 1.5) * 2, 60)
 
     def start(self):
         if self._thread and self._thread.is_alive():
@@ -518,5 +524,7 @@ class ChainLaunches:
             warm += f" | ⚠️ unstable: {n} drops in {UNSTABLE_SEC // 60} min, runner buys paused"
         elif n:
             warm += f" | {n} drops in {UNSTABLE_SEC // 60} min"
-        return (f"{dot} chain feed | tracking {len(self.coins)} coins | seen {self.seen} | "
+        from .rpcpool import host
+        via = f" via {host(self.rpc.url)}" + (" (backup: your RPC timed out)" if self.rpc.on_fallback else "")
+        return (f"{dot} chain feed{via} | tracking {len(self.coins)} coins | seen {self.seen} | "
                 f"🧠 {self.smart.known()} smart wallets{warm}{err}")

@@ -315,6 +315,11 @@ RPC cutting the stream. Get a free RPC (no card) at **helius.dev**: sign up, cop
 **Mainnet RPC URL** (`https://mainnet.helius-rpc.com/?api-key=...`), and save it as
 **`rpc_url.txt`** in the bot folder (one line, git-ignored). Restart; both bots use it.
 
+**Automatic backup:** if your RPC times out or rate-limits you ("429 Too Many Requests",
+common on the free Helius plan when both bots share one key), or drops 3 times in 2 min,
+both bots switch by themselves to the free public Solana RPC and try yours again after
+10 min. `/status` shows which one is in use ("via ... (backup)").
+
 Commands: `/status`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 

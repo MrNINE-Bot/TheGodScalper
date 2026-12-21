@@ -364,8 +364,13 @@ class DipCaller:
                 if why in ("no bounce", "few buyers", "more selling", "fake volume"):
                     near.append(f"{p.mint[:6]} ({why})")
         drops = sum(1 for t in self.drops if t > now - 300)
+        rpc = getattr(self, "rpc", None)
+        via = ""
+        if rpc is not None:
+            from .rpcpool import host
+            via = f" via {host(rpc.url)}" + (" (backup: your RPC timed out)" if rpc.on_fallback else "")
         return (f"<b>🔎 Dip caller</b> {'⏸ paused' if self.paused else '▶️ watching'}\n"
-                f"Chain feed: {'ok' if self.feed_ok else 'connecting'}"
+                f"Chain feed: {'ok' if self.feed_ok else 'connecting'}{via}"
                 f"{f', {drops} drops in 5 min' if drops else ''}\n"
                 f"Graduated coins watched: {n}\n"
                 f"Close to a call: {', '.join(near[:6]) or 'none'}\n{self.stats_line()}")
@@ -394,24 +399,35 @@ class DipCaller:
     # ---------- chain stream ----------
     def stream(self, url: str, stop: threading.Event):
         import websocket
+        from .rpcpool import WsFailover, host
+        rpc = WsFailover(url)          # your RPC first; the public one when it times out / 429s
+        self.rpc = rpc
         while not stop.is_set():
+            ws = None
             try:
-                ws = websocket.create_connection(url, timeout=30)
+                ws = websocket.create_connection(rpc.url, timeout=30)
                 ws.send(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "logsSubscribe",
                                     "params": [{"mentions": [PROG]}, {"commitment": "confirmed"}]}))
-                ws.recv()
+                ack = json.loads(ws.recv())
+                if "error" in ack:
+                    raise RuntimeError(ack["error"].get("message", "logsSubscribe refused"))
                 self.feed_ok = True
-                log.info("chain feed: watching PumpSwap")
-                while not stop.is_set():
+                log.info("chain feed: watching PumpSwap via %s", host(rpc.url))
+                while not stop.is_set() and not rpc.time_to_go_back():
                     v = json.loads(ws.recv())["params"]["result"]["value"]
                     if not v.get("err"):
                         self.handle_logs(v.get("logs") or [], time.time())
             except Exception as e:
                 self.feed_ok = False
                 self.drops.append(time.time())
-                log.warning("chain feed disconnected (%s), retry in 3s", str(e)[:80])
-                stop.wait(3)
-
+                switched = rpc.failed(e)
+                log.warning("chain feed disconnected (%s), retry in %ss", str(e)[:80], 1 if switched else 3)
+                stop.wait(1 if switched else 3)
+            finally:
+                try:
+                    ws and ws.close()
+                except Exception:
+                    pass
 
 def esc(s) -> str:
     import html
