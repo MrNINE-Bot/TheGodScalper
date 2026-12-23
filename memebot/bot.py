@@ -94,6 +94,10 @@ class Bot:
         self.chain.on_held = self.exit_wake.set
         self.chain.on_held = self.exit_wake.set
         self.trade_lock = threading.RLock()   # main loop and KOL thread never trade at once
+        self.reclaim_all = False              # /reclaim yes: close every empty token account
+        self.reclaim_due = True               # sold something since the last automatic clean-up
+        self.reclaim_at = 0.0                 # last clean-up try
+        self.reclaim_skip: set[str] = set()   # coins whose account cannot be closed
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -118,6 +122,7 @@ class Bot:
         tg.command("pause")(self._cmd_pause)
         tg.command("resume")(self._cmd_resume)
         tg.command("closeall")(self._cmd_closeall)
+        tg.command("reclaim")(self._cmd_reclaim)
         tg.command("settings")(lambda _: self.settings.show())
         tg.command("focus")(self._cmd_focus)
         tg.command("degen")(self._cmd_degen)
@@ -480,6 +485,58 @@ class Bot:
         self.wake.set()
         return f"🧯 Closing {len(self.pf.positions)} position(s) now. Bot paused; /resume to continue."
 
+    # ---- deposits locked in empty token accounts (live mode) ----
+    def _cmd_reclaim(self, arg: str):
+        if self.cfg.execution.mode != "live":
+            return "Only for live mode: paper trades lock no SOL."
+        if arg.strip().lower() in ("yes", "now", "on"):
+            self.reclaim_all = True
+            self.wake.set()
+            return "♻️ Closing the empty token accounts. I'll tell you what came back."
+        try:
+            acc = self.exec.empty_accounts(skip=set(self.pf.positions) | self.reclaim_skip)
+        except Exception as e:
+            return f"Could not read your wallet's token accounts: {esc(e)}"
+        if not acc:
+            return "Nothing to get back: your wallet has no empty token accounts."
+        return (f"♻️ Your wallet has <b>{len(acc)} empty token account(s)</b> locking "
+                f"<b>{sum(a.lamports for a in acc) / 1e9:.4f} SOL</b>.\n"
+                "Solana keeps a small deposit for every coin you ever held. Closing the empty "
+                "accounts sends it back to your wallet. Coins you still hold are not touched, "
+                "nothing is sold.", [[("♻️ Get it back", "/reclaim yes")]])
+
+    def _reclaim_deposits(self):
+        """Close emptied token accounts. On its own only coins this bot sold; /reclaim yes = all."""
+        ex, now = self.cfg.execution, time.time()
+        if ex.mode != "live":
+            return
+        everything, self.reclaim_all = self.reclaim_all, False
+        if not everything:
+            if not ex.reclaim_deposits or not self.reclaim_due or now - self.reclaim_at < 600:
+                return
+            if self.pf.positions and now - self.reclaim_at < 6 * 3600:
+                return                          # holding coins: exits come first
+        self.reclaim_at = now
+        skip = set(self.pf.positions) | self.reclaim_skip
+        only = None if everything else {t.token for t in self.pf.trades if t.side == "sell"}
+        try:
+            acc = self.exec.empty_accounts(only, skip) if everything or only else []
+            n, sol, bad = self.exec.reclaim(acc) if acc else (0, 0.0, [])
+        except Exception as e:
+            log.warning("could not close empty token accounts (will retry): %s", e)
+            if everything:
+                self.notify(f"⚠️ Could not close the empty accounts: {esc(e)}\nTry /reclaim again later.")
+            return
+        self.reclaim_due = False
+        self.reclaim_skip.update(bad)
+        if n:
+            with self.lock:
+                self.pf.cash_sol += sol
+            log.info("closed %d empty token account(s), %.4f SOL of deposits back", n, sol)
+        if n >= 5 or everything:
+            self.notify(f"♻️ Closed {n} empty token account(s): <b>{sol:.4f} SOL</b> of deposits is "
+                        "back in your wallet." if n else "♻️ No empty token accounts to close.")
+
     def _pos_pnl(self, pos: Position) -> tuple[float, float] | None:
         snap = self.last_snaps.get(pos.token)
         if not snap or snap.price_native <= 0:
@@ -649,6 +706,7 @@ class Bot:
                                               exits=momentum_exits(self.cfg), source="momentum")
                 else:
                     self.look_for_entries(candidates, snaps)
+            self._reclaim_deposits()
         s = self.pf.stats()
         log.info("cash %.4f SOL | open %d | closed %d | win %.0f%% | realized %+.4f SOL",
                  self.pf.cash_sol, s["open"], s["closed"], s["win_rate"], s["realized_sol"])
@@ -713,6 +771,7 @@ class Bot:
                 continue
             with self.lock:
                 pnl_sol = self.pf.close(token, fill.sol, fill.price, reason, fill.sig)
+                self.reclaim_due = True
             try:
                 self.journal.closed(token, price, fill.price, fill.sol, reason)
             except Exception as e:

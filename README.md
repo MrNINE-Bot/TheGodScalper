@@ -372,6 +372,14 @@ want to post a call yourself. The bot never posts anything publicly.
 5. Start with `start_windows.bat` / `./start_mac_linux.sh`. Telegram shows each real trade with a Solscan link.
 
 To go back to simulated trading set `mode = "paper"`. To stop instantly: `/closeall` in Telegram, then close the bot.
+
+**Your locked deposits.** Solana keeps a small deposit in every token account: 0.00077 SOL per
+pump.fun coin (December 2026), which is 1.5% of a 0.05 SOL trade. Selling a coin does not give it
+back, so it stayed locked for every coin the bot traded. The bot now closes the emptied accounts of
+coins it sold (all in one cheap transaction, when it holds nothing) and the SOL returns to your wallet.
+`/reclaim` shows what is still locked in the whole wallet and gets it back with one tap. Only empty accounts are
+closed, nothing is sold. Turn the automatic part off with `reclaim_deposits = false` under `[execution]`.
+
 Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reliable than the public RPC.
 
 ## Layout
@@ -381,6 +389,7 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `safety.py` | RugCheck screening (fails closed) |
 | `strategy.py` | entry filters / exit rules (pure, tested) |
 | `executor.py` | paper fills or Jupiter swaps + RPC |
+| `reclaim.py` | closes empty token accounts, returns their deposits |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
 | `telegram.py` | alerts + remote commands |
 | `bot.py` | main loop |

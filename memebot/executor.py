@@ -85,6 +85,16 @@ class JupiterExecutor:
             dec = ta["decimals"]
         return raw, ui, dec
 
+    def empty_accounts(self, only=None, skip=()) -> list:
+        """Token accounts of this wallet with nothing in them (each locks a small deposit)."""
+        from .reclaim import empty_accounts
+        return empty_accounts(self._rpc, self.pubkey, only, skip)
+
+    def reclaim(self, accounts: list) -> tuple[int, float, list[str]]:
+        """Close empty token accounts: (how many, SOL back, coins that cannot be closed)."""
+        from .reclaim import reclaim
+        return reclaim(self._rpc, lambda sig: self._confirm(sig, 30), self.kp, accounts)
+
     def _confirm(self, sig: str, timeout: float = 60) -> bool:
         end = time.time() + timeout
         while time.time() < end:

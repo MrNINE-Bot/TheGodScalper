@@ -8,6 +8,7 @@ slippage_bps = 300
 priority_fee_lamports = "auto"
 paper_starting_sol = 2.0
 paper_fee_pct = 1.0
+reclaim_deposits = true     # live: get back the ~0.0008 SOL deposit each traded coin leaves locked
 state_file = "state.json"
 
 [scan]

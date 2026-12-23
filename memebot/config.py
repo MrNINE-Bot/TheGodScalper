@@ -107,6 +107,7 @@ class ExecConfig:
     priority_fee_lamports: int | str = "auto"
     paper_starting_sol: float = 2.0
     paper_fee_pct: float = 1.0         # simulated slippage+fees per side
+    reclaim_deposits: bool = True      # live: close emptied token accounts, get their deposits back
     state_file: str = "state.json"
 
 

@@ -34,6 +34,7 @@ MENU = [  # shown in Telegram's "/" menu
     ("pause", "Stop opening new positions"),
     ("resume", "Allow new positions again"),
     ("closeall", "Sell everything now"),
+    ("reclaim", "♻️ Get back SOL locked in empty accounts"),
     ("resetsettings", "Undo Telegram setting changes"),
     ("help", "All commands"),
 ]
@@ -45,7 +46,9 @@ HELP = (
     "/trades - last 10 trades\n"
     "/pause - stop opening new positions\n"
     "/resume - allow new positions again\n"
-    "/closeall - sell every open position now\n"    "/focus - choose which coins to trade (buttons)\n"
+    "/closeall - sell every open position now\n"
+    "/reclaim - ♻️ get back SOL deposits locked in empty token accounts\n"
+    "/focus - choose which coins to trade (buttons)\n"
     "/degen on|off - 🔥 snipe new launches, quick flips\n"
     "/runner on|off - 🏃 buy launches that look like past runners\n"
     "/learn - 📚 what runner mode learned (now | trades | apply | auto on|off)\n"
