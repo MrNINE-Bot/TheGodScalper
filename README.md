@@ -291,7 +291,7 @@ free RPC) and makes two kinds of calls: 🎓 graduation calls and 📉 dip calls
 ### 🎓 Graduation calls
 For about 5 minutes after a coin graduates, pump.fun's own "boost" money (about 17.6 SOL)
 keeps buying it. Coins with **real demand** usually climb during those minutes and then
-collapse: half of them are down 45% by minute 10 and 86% by minute 15. So:
+collapse: half of them are down 42% by minute 10 and 85% by minute 15. So:
 1. **20 seconds after graduation** the bot scores the coin on six clues: many different wallets
    buying in the first 2 seconds, few tiny trades, normal trade sizes, few same-size bot trades,
    no single big buyer, no small group of big buyers. The best fifth gets a call.
@@ -302,11 +302,11 @@ collapse: half of them are down 45% by minute 10 and 86% by minute 15. So:
 with fees and slippage taken off, and it also follows every coin it skipped, so you can see
 whether the calls really beat the rest. `/grads off` stops these calls.
 
-**Not proven yet.** On 493 recorded graduations (Dec 11-23, 2026) the 99 calls averaged +10%
+**Not proven yet.** On 492 recorded graduations (Dec 11-23, 2026) the 99 calls averaged +9.5%
 after fees with 75% winners, and the skipped coins averaged -3%. But:
 - the rule was built on those same coins, so expect less on new ones
-- **it does not win every day**: on Dec 11 the 11 calls lost 25% on average, while Dec 21, 22 and
-  23 averaged +10%, +10% and +23%
+- **it does not win every day**: on Dec 11 the 11 calls lost 21% on average, while Dec 21, 22 and
+  23 averaged +10%, +11% and +21%
 - about 1 call in 10 crashed 50% or more before the sell alert
 
 The rule is frozen in `memebot/grad_rule.json`; only new coins count as proof. Wait for 100+

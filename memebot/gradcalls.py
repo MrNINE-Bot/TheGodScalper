@@ -3,7 +3,7 @@
 What about 490 recorded graduations showed (Dec 2026): for the first ~5 minutes pump.fun's own
 "boost" money (about 17.6 SOL) keeps buying the coin. Coins that many different people want (lots
 of wallets in the first 2 seconds, few dust or bot-sized trades, no single big buyer) usually climb
-during those minutes and then collapse: half are down 45% by minute 10. So the call comes 20 seconds
+during those minutes and then collapse: half are down about 40% by minute 10. So the call comes 20 seconds
 after graduation, and the plan is +30% or out at 4:15, never hold.
 
 The rule (grad_rule.json) was frozen on 2026-12-23 and is NOT proven yet: it won on three of the
