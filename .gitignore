@@ -18,5 +18,6 @@ state_live.json*
 dipcaller_token.txt
 dipcaller_chat.txt
 dipcalls.jsonl
+gradcalls.jsonl
 dipcaller_pools.json*
 rpc_url.txt

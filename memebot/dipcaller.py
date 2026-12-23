@@ -3,7 +3,8 @@
 It watches pump.fun coins after they graduate to PumpSwap (from the chain, free
 RPC websocket) and calls out a dip when a coin that ran up has pulled back and
 buyers are stepping in again. Every call is followed up 15 and 60 minutes later
-and scored, so /stats shows how good the calls really are.
+and scored, so /stats shows how good the calls really are. It also makes graduation
+calls (see gradcalls.py): coins with strong real demand right as they graduate.
 
 Run:  python -m memebot.dipcaller        (Windows: start_dipcaller.bat)
 Needs its OWN Telegram bot token (a second bot from @BotFather), in
@@ -23,6 +24,8 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .gradcalls import GradCaller, is_graduation
 
 log = logging.getLogger("dipcaller")
 
@@ -116,6 +119,7 @@ class Pool:
     trades: deque = field(default_factory=lambda: deque(maxlen=3000))  # (t, sol, buy, user)
     calls: int = 0
     last_call: float = 0.0
+    canon: bool = False          # pump.fun itself made this pool (a real graduation)
 
 
 @dataclass
@@ -140,7 +144,7 @@ class Call:
 
 class DipCaller:
     def __init__(self, rules: DipRules | None = None, send=print, calls_path: str | None = CALLS_FILE,
-                 lookup=None, pools_path: str | None = None):
+                 lookup=None, pools_path: str | None = None, grads=None):
         self.rules = rules or DipRules()
         self.send = send
         self.lookup = lookup          # mint -> (name, symbol), optional
@@ -148,8 +152,12 @@ class DipCaller:
         self.calls: list[Call] = []
         self.calls_path = calls_path
         self.paused = False
+        self.dips_on = True
+        self.grads = grads            # graduation calls (None = off)
         self.lock = threading.RLock()
         self.feed_ok = False
+        self.last_gap = 0.0           # when the feed last dropped or came back
+        self.down_since = 0.0         # 0 = connected
         self.drops = deque(maxlen=50)
         self.pools_path = pools_path
         self._saved_at = 0.0
@@ -182,6 +190,9 @@ class DipCaller:
             if not isinstance(data, dict) or data.get("pv") != PRICE_VERSION:
                 log.info("watched coins from an older version had wrong prices: starting a fresh list")
                 return
+            self.dips_on = data.get("on", {}).get("dips", True)
+            if self.grads:
+                self.grads.on = data.get("on", {}).get("grads", True)
             for d in data["pools"]:
                 d["trades"] = deque((tuple(x) for x in d["trades"]), maxlen=3000)
                 p = Pool(**d)
@@ -195,8 +206,9 @@ class DipCaller:
         self._saved_at = now
         with self.lock:
             data = [dict(dataclasses.asdict(p), trades=list(p.trades)) for p in self.pools.values()]
+            on = {"dips": self.dips_on, "grads": self.grads.on if self.grads else True}
         tmp = self.pools_path + ".tmp"
-        Path(tmp).write_text(json.dumps({"pv": PRICE_VERSION, "pools": data}), encoding="utf-8")
+        Path(tmp).write_text(json.dumps({"pv": PRICE_VERSION, "on": on, "pools": data}), encoding="utf-8")
         os.replace(tmp, self.pools_path)
 
     def _save(self, c: Call):
@@ -213,7 +225,8 @@ class DipCaller:
             return
         mcap = pq / pb * 1e6
         p = Pool(pool=b58(b[173:205]), mint=b58(b[50:82]), created=now, mcap0=mcap, price=mcap,
-                 liq=pq / 1e9, peak=mcap, peak_t=now, low_since_peak=mcap)
+                 liq=pq / 1e9, peak=mcap, peak_t=now, low_since_peak=mcap,
+                 canon=is_graduation(b[50:82], b[18:50]))
         with self.lock:
             self.pools[p.pool] = p
 
@@ -306,10 +319,21 @@ class DipCaller:
                 if now - p.created > self.rules.max_age_h * 3600:
                     del self.pools[key]
                     continue
-                if not self.paused and self.why_not(p, now) is None:
+                if self.dips_on and not self.paused and self.why_not(p, now) is None:
                     self._call(p, now)
             self._follow_up(now)
         self.save_pools(now)
+
+    def check_grads(self, now: float | None = None):
+        """Graduation calls are timed in seconds, so this runs every second."""
+        if self.grads is None:
+            return
+        now = now or time.time()
+        with self.lock:
+            out = self.grads.check(self.pools, now, self.last_gap,
+                                   now - self.down_since if self.down_since else 0.0, self.paused)
+        for text in out:
+            self.send(text)
 
     def _call(self, p: Pool, now: float):
         p.calls += 1
@@ -337,7 +361,7 @@ class DipCaller:
             f"Graduated {(now - p.created) / 60:.0f} min ago\n"
             f"<code>{p.mint}</code>\n"
             f"https://dexscreener.com/solana/{p.mint}\n"
-            f"⚠️ Not proven yet: {st}. Your call, small size, use a stop."
+            f"⚠️ Watch only: on past coins, dip calls lost about 5% each after fees. {st}."
         )
 
     def _follow_up(self, now: float):
@@ -408,11 +432,14 @@ class DipCaller:
         if rpc is not None:
             from .rpcpool import host
             via = f" via {host(rpc.url)}" + (" (backup: your RPC timed out)" if rpc.on_fallback else "")
+        g = self.grads
         return (f"<b>🔎 Dip caller</b> {'⏸ paused' if self.paused else '▶️ watching'}\n"
                 f"Chain feed: {'ok' if self.feed_ok else 'connecting'}{via}"
                 f"{f', {drops} drops in 5 min' if drops else ''}\n"
                 f"Graduated coins watched: {n}\n"
-                f"Close to a call: {', '.join(near[:6]) or 'none'}\n{self.stats_line()}")
+                f"Graduation calls: {'on' if g and g.on else 'off'} | dip calls: {'on' if self.dips_on else 'off'}\n"
+                f"Close to a dip call: {', '.join(near[:6]) or 'none'}\n"
+                f"Dips: {self.stats_line()}" + (f"\n{g.stats_line()}" if g else ""))
 
     def show_rules(self) -> str:
         lines = ["<b>Dip rules</b> (change with /set NAME VALUE)"]
@@ -435,6 +462,18 @@ class DipCaller:
         setattr(self.rules, f, type(cur)(v))
         return f"✅ {parts[0].lower()} = {getattr(self.rules, f):g}"
 
+    def grads_command(self, arg: str) -> str:
+        if self.grads is None:
+            return "Graduation calls are not available."
+        if arg.strip().lower() in ("on", "off"):
+            self.grads.on = arg.strip().lower() == "on"
+        return self.grads.stats()
+
+    def dips_command(self, arg: str) -> str:
+        if arg.strip().lower() in ("on", "off"):
+            self.dips_on = arg.strip().lower() == "on"
+        return f"📉 Dip calls are {'on' if self.dips_on else 'off'}. Switch with /dips on or /dips off."
+
     # ---------- chain stream ----------
     def stream(self, url: str, stop: threading.Event):
         import websocket
@@ -450,14 +489,15 @@ class DipCaller:
                 ack = json.loads(ws.recv())
                 if "error" in ack:
                     raise RuntimeError(ack["error"].get("message", "logsSubscribe refused"))
-                self.feed_ok = True
+                self.feed_ok, self.last_gap, self.down_since = True, time.time(), 0.0
                 log.info("chain feed: watching PumpSwap via %s", host(rpc.url))
                 while not stop.is_set() and not rpc.time_to_go_back():
                     v = json.loads(ws.recv())["params"]["result"]["value"]
                     if not v.get("err"):
                         self.handle_logs(v.get("logs") or [], time.time())
             except Exception as e:
-                self.feed_ok = False
+                self.feed_ok, self.last_gap = False, time.time()
+                self.down_since = self.down_since or time.time()
                 self.drops.append(time.time())
                 switched = rpc.failed(e)
                 log.warning("chain feed disconnected (%s), retry in %ss", str(e)[:80], 1 if switched else 3)
@@ -474,12 +514,16 @@ def esc(s) -> str:
 
 
 HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n"
-        "It watches coins that graduated to PumpSwap and calls a dip when a coin that ran up "
-        "has pulled back and buyers are coming back. Each call is scored after 60 min.\n\n"
-        "/status - what it's watching\n/stats - how good the calls have been\n"
+        "🎓 <b>Graduation calls</b>: a coin just moved to PumpSwap with strong real demand. Buy within "
+        "30 seconds or skip it, and sell when I tell you (about 4 minutes at most).\n"
+        "📉 <b>Dip calls</b>: a coin that ran up has pulled back and buyers are coming back. "
+        "Watch only: on past coins these lost money.\n\n"
+        "/status - what it's watching\n/grads - graduation call scorecard (/grads off, /grads on)\n"
+        "/dips off - stop dip calls (/dips on)\n/stats - how good the dip calls have been\n"
         "/rules - the dip rules\n/set NAME VALUE - change a rule, e.g. /set dipmin 40\n"
         "/pause - stop calling\n/resume - start again\n/help - this message")
-MENU = [("status", "What it's watching"), ("stats", "How good the calls have been"),
+MENU = [("status", "What it's watching"), ("grads", "Graduation call scorecard, on/off"),
+        ("dips", "Dip calls on/off"), ("stats", "How good the dip calls have been"),
         ("rules", "The dip rules"), ("set", "Change a rule, e.g. /set dipmin 40"),
         ("pause", "Stop calling"), ("resume", "Start again"), ("help", "All commands")]
 
@@ -526,10 +570,12 @@ def main():
     send = tg.send if tg else (lambda text: print("\n" + text.replace("<b>", "").replace("</b>", "")
                                                   .replace("<code>", "").replace("</code>", "") + "\n",
                                                   flush=True))
-    dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE)
+    dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE, grads=GradCaller())
     if tg:
         tg.command("status")(lambda a: dc.status())
         tg.command("stats")(lambda a: dc.stats())
+        tg.command("grads")(dc.grads_command)
+        tg.command("dips")(dc.dips_command)
         tg.command("rules")(lambda a: dc.show_rules())
         tg.command("set")(lambda a: dc.set_rule(a))
         tg.command("help")(lambda a: HELP)
@@ -541,7 +587,7 @@ def main():
 
         def resume(a):
             dc.paused = False
-            return "▶️ Watching for dips."
+            return "▶️ Watching again."
         tg.command("pause")(pause)
         tg.command("resume")(resume)
         if tg.start() and not tg.chat_id:
@@ -552,9 +598,13 @@ def main():
     threading.Thread(target=dc.stream, args=(url, stop), daemon=True).start()
     log.info("dip caller running (alerts only, never trades). Ctrl+C to stop.")
     try:
+        tick = 0
         while True:
-            dc.check()
-            time.sleep(3)
+            dc.check_grads()
+            if tick % 3 == 0:
+                dc.check()
+            tick += 1
+            time.sleep(1)
     except KeyboardInterrupt:
         stop.set()
         if tg:

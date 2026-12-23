@@ -286,7 +286,35 @@ which the bot respects). The API is read-only: it can't trade.
 ## 📉 Dip caller (separate alert-only bot)
 A second, separate Telegram bot that **only sends alerts, it never buys or sells**.
 It watches pump.fun coins **after they graduate to PumpSwap** (straight from the chain,
-free RPC) and calls a dip when a coin that ran up has pulled back and buyers are coming back:
+free RPC) and makes two kinds of calls: 🎓 graduation calls and 📉 dip calls.
+
+### 🎓 Graduation calls
+For about 5 minutes after a coin graduates, pump.fun's own "boost" money (about 17.6 SOL)
+keeps buying it. Coins with **real demand** usually climb during those minutes and then
+collapse: half of them are down 45% by minute 10 and 86% by minute 15. So:
+1. **20 seconds after graduation** the bot scores the coin on six clues: many different wallets
+   buying in the first 2 seconds, few tiny trades, normal trade sizes, few same-size bot trades,
+   no single big buyer, no small group of big buyers. The best fifth gets a call.
+2. **Buy within 30 seconds or skip it.**
+3. **Sell when the bot says SELL NOW**: at +30%, or 4:15 after graduation no matter what.
+
+`/grads` shows the scorecard. It assumes you buy 15 s after the call and sell 10 s after the alert,
+with fees and slippage taken off, and it also follows every coin it skipped, so you can see
+whether the calls really beat the rest. `/grads off` stops these calls.
+
+**Not proven yet.** On 493 recorded graduations (Dec 11-23, 2026) the 99 calls averaged +10%
+after fees with 75% winners, and the skipped coins averaged -3%. But:
+- the rule was built on those same coins, so expect less on new ones
+- **it does not win every day**: on Dec 11 the 11 calls lost 25% on average, while Dec 21, 22 and
+  23 averaged +10%, +10% and +23%
+- about 1 call in 10 crashed 50% or more before the sell alert
+
+The rule is frozen in `memebot/grad_rule.json`; only new coins count as proof. Wait for 100+
+finished calls.
+
+### 📉 Dip calls
+**Watch only: replayed on past coins, these lost about 5% each after fees.** `/dips off` stops them.
+A dip is called when a coin that ran up has pulled back and buyers are coming back:
 - it graduated at least 10 min ago and ran to at least 1.5x its graduation market cap
 - it's now 35-70% below its high, and bouncing at least 5% off the low
 - in the last 3 min: at least 6 different **real** buyers and more real SOL in than out
@@ -297,7 +325,11 @@ free RPC) and calls a dip when a coin that ran up has pulled back and buyers are
 
 Every call is **scored**: a win if it goes +20% before -20% (within 60 min). You get a
 follow-up after 15 min and when it's scored, and `/stats` shows the running scorecard.
-**The rules are not proven yet** — trust the scorecard, not the alert.
+Trust the scorecard, not the alert.
+
+*Prices were wrong before Dec 23, 2026:* PumpSwap adds a hidden "virtual" reserve to graduated
+coins and the bot ignored it, so dips and bounces looked bigger than they were. That's fixed, and
+calls made with the old prices no longer count in the scorecard.
 
 **Setup (Windows):**
 1. In Telegram open **@BotFather**, send `/newbot`, and copy the token. It must be a
@@ -308,7 +340,8 @@ follow-up after 15 min and when it's scored, and `/stats` shows the running scor
 
 Other systems: put the token in `dipcaller_token.txt` (or env `MEMEBOT_DIPCALLER_TOKEN`)
 and run `python -m memebot.dipcaller`. It can run at the same time as memebot.
-It only sees coins that graduate while it's running, so the first calls come after 10+ min.
+It only sees coins that graduate while it's running: roughly 8-14 an hour, so expect about
+2 graduation calls an hour.
 
 **Disconnecting every few seconds** ("Invalid close opcode 1006")? That's the free public
 RPC cutting the stream. Get a free RPC (no card) at **helius.dev**: sign up, copy your
@@ -320,7 +353,7 @@ common on the free Helius plan when both bots share one key), or drops 3 times i
 both bots switch by themselves to the free public Solana RPC and try yours again after
 10 min. `/status` shows which one is in use ("via ... (backup)").
 
-Commands: `/status`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
+Commands: `/status`, `/grads`, `/dips`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 
 ## 🧠 Thesis on every buy
