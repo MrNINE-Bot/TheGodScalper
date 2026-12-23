@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
-from .gradcalls import NEW_COINS
+from .gradcalls import NEW_COINS, pct
 from .gradmode import PLAN
 
 log = logging.getLogger(__name__)
@@ -209,7 +209,7 @@ TESTED = {"degen": (449, -11), "launch": (107, -13), "graduated": (181, -11), "m
 def tested(name: str | None) -> str:
     """One honest line about how a strategy did in testing."""
     if name == "grad":
-        return (f"🧪 Tested: +11% a trade on the past coins it was built on, but {NEW_COINS['bot']:+d}% on "
+        return (f"🧪 Tested: +11% a trade on the past coins it was built on, but {pct(NEW_COINS['bot'])} on "
                 f"the first {NEW_COINS['n']} new ones. Not proven, so keep it on paper.")
     if name not in TESTED:
         return "🧪 Not tested yet, so try it on paper first."

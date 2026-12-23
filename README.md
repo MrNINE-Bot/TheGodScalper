@@ -20,7 +20,7 @@ Each strategy's own rules, replayed on recorded coins (December 2026), after fee
 | Default filters in `config.toml` | 58 | **-4%** (±4) | 43% |
 | 🏃 Runner mode | 185 | **-1%** (±7) | 28% |
 | 🎓 Graduation mode, past coins it was built on | 104 | +11% (±3) | 76% |
-| 🎓 Graduation mode, **new coins** | 12 | **-5%** (±13) | 67% |
+| 🎓 Graduation mode, **new coins** | 59 | **0%** (±6) | 58% |
 
 **Nothing here is proven to make money, so keep the bot in paper mode.** The number in brackets is the
 margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
@@ -71,7 +71,7 @@ Fine-tune single filters with `/set`, e.g. `/set minfdv 20000`, `/set dex pumpsw
 Coins come from DexScreener plus GeckoTerminal new/trending pools.
 
 ### 🎓 Graduation mode (`/grad on`, `/grad off`)
-**The best test on past coins so far, but it is not proven: the first new coins did worse. Paper only.**
+**It looked good on the coins it was built on, but on new coins it breaks even at best. Paper only.**
 It trades the dip caller's [graduation calls](#-graduation-calls) by itself, within seconds, day and night:
 - 20 seconds after a coin moves from pump.fun to PumpSwap, it scores the demand on six clues (many
   different buyers, few tiny or bot-sized trades, no single big buyer) and buys about the best fifth:
@@ -91,10 +91,10 @@ The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all 
 | The bot (3 s and 2 s) | **+11%** (±3) | 76% | 6% |
 | Coins it skipped | -1% to -3% | | |
 
-The rule was built on these coins, so this table flatters it. **The first 12 new coins** (8 live, 4
-rebuilt from the chain for days it never saw) averaged **-5% for the bot and -9% for a person**; 3 of the
-12 lost more than half. One crash eats about three wins, so everything depends on how often coins crash.
-12 is too few to say it doesn't work, and far too few to say it does. `/grad` shows your own score.
+The rule was built on these coins, so this table flatters it. **The first 59 new coins** (23 live, 36
+rebuilt from the chain for days it never saw) averaged **0% for the bot and -5% for a person**, and 10 of
+them lost more than half. The coins it skipped did just as well, so the score does not find better coins:
+the pattern it learned belonged to the two days it was built on. `/grad` shows your own score.
 
 **Real SOL is locked until it's proven.** With `mode = "live"` it only practises, without spending
 anything, until 100 finished practice calls average clearly above zero (more than twice their margin of
@@ -369,7 +369,7 @@ whether the calls really beat the rest. `/grads off` stops these calls.
 
 **🧪 Test calls: don't use real money on them yet.** On 510 recorded graduations (Dec 11-23, 2026)
 the 104 calls averaged +10% after fees with 75% winners, and the skipped coins averaged -3%. But:
-- the rule was built on those same coins, and **the first 12 new coins averaged -9%**
+- the rule was built on those same coins, and **the first 59 new coins averaged -5%**
 - **it does not win every day**: on Dec 11 the 11 calls lost 21% on average, while Dec 21, 22 and
   23 averaged +10%, +11% and +21%
 - about 1 call in 10 crashed 50% or more before the sell alert

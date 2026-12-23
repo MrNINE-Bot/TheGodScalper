@@ -7,8 +7,9 @@ minutes and then collapse: half are down about 40% by minute 10. So the call com
 graduation, and the plan is +30% or out at 4:15, never hold.
 
 The rule (grad_rule.json) was frozen on 2026-12-23 and is NOT proven: it won on three of the four
-days it was built on, and the first new coins did worse (NEW_COINS below). Every graduation is
-followed, picked or not, so the scorecard shows whether the picks really beat the coins it skipped.
+days it was built on, but new coins only broke even, no better than the skipped ones (NEW_COINS
+below). Every graduation is followed, picked or not, so the scorecard shows whether the picks really
+beat the coins it skipped.
 """
 from __future__ import annotations
 
@@ -35,7 +36,14 @@ EXTRA = 0.005                            # priority fee + slippage per side
 
 # The only fair test: coins the rule was NOT built on (graduated after it was frozen, or rebuilt from
 # the chain for days it never saw). Average % per trade after fees, for a person and for the bot.
-NEW_COINS = {"n": 12, "you": -9, "bot": -5, "crashed": 3}
+NEW_COINS = {"n": 59, "you": -5, "bot": 0, "crashed": 10}
+
+
+def pct(x: int) -> str:
+    """+5%, -5% or plain 0%."""
+    return f"{x:+d}%" if x else "0%"
+
+
 PROOF_CALLS = 100                        # the scorecard counts as proof after this many calls ...
 PROOF_SE = 2                             # ... if their average is 2x its margin of error above zero
 
@@ -213,7 +221,7 @@ class GradCaller:
         if self.proven():
             return f"⚠️ About 1 in 10 crashes before the sell alert, so keep it small. {self.stats_line()}."
         return (f"🧪 <b>Test call: watch it, don't use real money.</b> On the first {NEW_COINS['n']} new coins "
-                f"these calls averaged {NEW_COINS['you']:+d}% each. {self.stats_line()}.")
+                f"these calls averaged {pct(NEW_COINS['you'])} each. {self.stats_line()}.")
 
     def results(self) -> list[float]:
         return [c.result for c in self.done if c.pick and c.result is not None]

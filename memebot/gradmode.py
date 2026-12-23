@@ -3,7 +3,7 @@
 A call only works if you act within seconds, day and night, so the bot does it. Replayed through this
 code, 104 picks out of 510 recorded graduations (Dec 11-23, 2026) averaged +11% after fees at bot
 speed (buy 3 s after the pick, sell 2 s after the trigger) against +10% at human speed (15 s and
-10 s). But the rule was built on those coins, and the first new ones did worse (gradcalls.NEW_COINS).
+10 s). But the rule was built on those coins; new ones only broke even (gradcalls.NEW_COINS).
 
 So in live mode it only practises, without spending SOL, until 100 finished practice calls average
 clearly more than zero (or you /set gradlive 1 yourself).
