@@ -36,7 +36,7 @@ EXTRA = 0.005                            # priority fee + slippage per side
 
 # The only fair test: coins the rule was NOT built on (graduated after it was frozen, or rebuilt from
 # the chain for days it never saw). Average % per trade after fees, for a person and for the bot.
-NEW_COINS = {"n": 59, "you": -5, "bot": 0, "crashed": 10}
+NEW_COINS = {"n": 70, "you": -4, "bot": -2, "crashed": 15}
 
 
 def pct(x: int) -> str:

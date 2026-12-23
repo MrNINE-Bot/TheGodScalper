@@ -20,15 +20,21 @@ Each strategy's own rules, replayed on recorded coins (December 2026), after fee
 | Default filters in `config.toml` | 58 | **-4%** (±4) | 43% |
 | 🏃 Runner mode | 185 | **-1%** (±7) | 28% |
 | 🎓 Graduation mode, past coins it was built on | 104 | +11% (±3) | 76% |
-| 🎓 Graduation mode, **new coins** | 59 | **0%** (±6) | 58% |
+| 🎓 Graduation mode, **new coins** | 70 | **-2%** (±5) | 57% |
 
 **Nothing here is proven to make money, so keep the bot in paper mode.** The number in brackets is the
 margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
 shows the same results next to each choice.
 
-Also tried and dropped: buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the
-hour), providing liquidity to earn the fees of fake volume (-13% an hour), buying relaunches of the same
-coin, stop losses of 10-50% on graduated coins, and "smart" early buyers as a signal.
+Also tried and dropped:
+- buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the hour)
+- buying slow climbers just before they graduate (about 0%, ±6)
+- buying dips in older coins (the bounce only just covers the fees)
+- collecting pump.fun's holder rewards: a few fast bots with 2+ SOL per coin earned from it, until others
+  started taking a share of their payouts on Dec 23, 2026. Buying ahead of those bots lost about 3%
+- providing liquidity to earn the fees of fake volume (-13% an hour)
+- holding SOL only while it is above its 50-day average (since 2024 no better than just holding it)
+- relaunches of the same coin, stop losses of 10-50% on graduated coins, and "smart" early buyers
 
 ## Quick start
 ```bash
@@ -91,8 +97,8 @@ The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all 
 | The bot (3 s and 2 s) | **+11%** (±3) | 76% | 6% |
 | Coins it skipped | -1% to -3% | | |
 
-The rule was built on these coins, so this table flatters it. **The first 59 new coins** (23 live, 36
-rebuilt from the chain for days it never saw) averaged **0% for the bot and -5% for a person**, and 10 of
+The rule was built on these coins, so this table flatters it. **The first 70 new coins** (30 live, 40
+rebuilt from the chain for days it never saw) averaged **-2% for the bot and -4% for a person**, and 15 of
 them lost more than half. The coins it skipped did just as well, so the score does not find better coins:
 the pattern it learned belonged to the two days it was built on. `/grad` shows your own score.
 
@@ -369,7 +375,7 @@ whether the calls really beat the rest. `/grads off` stops these calls.
 
 **🧪 Test calls: don't use real money on them yet.** On 510 recorded graduations (Dec 11-23, 2026)
 the 104 calls averaged +10% after fees with 75% winners, and the skipped coins averaged -3%. But:
-- the rule was built on those same coins, and **the first 59 new coins averaged -5%**
+- the rule was built on those same coins, and **the first 70 new coins averaged -4%**
 - **it does not win every day**: on Dec 11 the 11 calls lost 21% on average, while Dec 21, 22 and
   23 averaged +10%, +11% and +21%
 - about 1 call in 10 crashed 50% or more before the sell alert
