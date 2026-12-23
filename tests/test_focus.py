@@ -69,3 +69,28 @@ def test_min_mcap_filter():
     c = ScanConfig(min_fdv_usd=2_000_000)
     assert not entry_signal(tsnap(fdv=1_000_000), c)[0]
     assert entry_signal(tsnap(fdv=3_000_000), c)[0]
+
+
+def test_every_choice_shows_how_it_did_in_testing(tmp_path):
+    bot, fake = make_bot(tmp_path)
+    ask = lambda t: say(bot, fake, t)["text"]
+    menu = ask("/focus")
+    assert menu.count("🧪") == 7                      # 4 presets, degen, runner, graduation
+    assert "449 past buys: <b>-11% a trade</b>" in menu and "Not proven" in menu
+    assert "-11% a trade" in ask("/focus graduated")
+    assert "Not tested yet" in ask("/focus safer")
+    assert "-11% a trade" in ask("/degen on")
+    assert "185 past buys: <b>-1% a trade</b>" in ask("/runner on")
+    assert "-7% a trade" in ask("/kol on") and "past buys" not in ask("/kol off")
+
+
+def test_tested_follows_what_the_bot_trades_now(tmp_path):
+    bot, fake = make_bot(tmp_path)
+    st = bot.settings
+    assert "58 past buys" in st.tested()              # config.toml's own filters
+    say(bot, fake, "/set minfdv 50000")
+    assert "Not tested yet" in st.tested()            # hand-made filters
+    say(bot, fake, "/focus momentum")
+    assert "110 past buys" in st.tested()
+    say(bot, fake, "/degen on")
+    assert "449 past buys" in st.tested()

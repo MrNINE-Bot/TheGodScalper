@@ -27,8 +27,8 @@ from .pumpfun import PumpLaunches, read_curves
 from .pumpcalls import PumpCallouts, load_api_key
 from .xfeed import J7Feed, XBuzz
 from .sources import GeckoTerminal
-from .settings import (PRESETS, RUNNER, SETTINGS, SettingsStore, focus_buttons, momentum_exits,
-                       preset_scan)
+from .settings import (MODE_TITLE, PRESETS, RUNNER, SETTINGS, SettingsStore, focus_buttons,
+                       momentum_exits, preset_scan, tested)
 from .telegram import HELP, Telegram, esc
 
 log = logging.getLogger("memebot")
@@ -180,9 +180,10 @@ class Bot:
         if not name:
             lines = [f"<b>🎯 What should the bot trade?</b>  now: "
                      f"<b>{self.settings.focus_title()}</b>\n"]
-            for p in PRESETS.values():
-                lines.append(f"<b>{p['title']}</b>\n{p['desc']}\n")
-            lines.append("Tap one. TP, SL and buy size stay as they are.")
+            for k, p in PRESETS.items():
+                lines.append(f"<b>{p['title']}</b>\n{p['desc']}\n{tested(k)}\n")
+            lines += [f"<b>{MODE_TITLE[k]}</b> mode\n{tested(k)}\n" for k in MODE_TITLE]
+            lines.append("Tap one. TP, SL and buy size stay as they are (modes bring their own).")
             return "\n".join(lines), focus_buttons()
         if name not in PRESETS:
             return "Unknown focus. Options: " + ", ".join(PRESETS), focus_buttons()
@@ -287,6 +288,8 @@ class Bot:
             with self.lock:
                 msg = self.settings.set("kol", 1 if a == "on" else 0)
             self.wake.set()
+            if a == "on":                   # tested: copying wallets that had made money before
+                msg += "\n" + tested("kol")
             if a == "on" and not self.chain.kols:
                 msg += "\nNo wallets yet: /kol add ADDRESS NAME"
             return msg
@@ -639,7 +642,8 @@ class Bot:
                  self.pf.cash_sol, len(self.pf.positions))
         if self.tg and self.tg.start():
             wallet = getattr(self.exec, "pubkey", None)
-            wline = (f"\nWallet: <code>{esc(wallet)}</code>" if wallet else "")
+            wline = (f"\nWallet: <code>{esc(wallet)}</code>\n⚠️ <b>Real money is on.</b> "
+                     f"{self.settings.focus_title()}: {self.settings.tested()}" if wallet else "")
             self.notify(f"🚀 <b>memebot started</b> [{self.cfg.execution.mode.upper()}]\n"
                         f"Cash {self.pf.cash_sol:.4f} SOL, {len(self.pf.positions)} open."
                         f"{wline}\n/help")

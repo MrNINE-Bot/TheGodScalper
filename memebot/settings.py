@@ -200,6 +200,23 @@ GROUPS = [
 FILTER_KEYS = GROUPS[2][1]
 
 
+# Average result per trade after fees when each strategy's own rules were replayed on coins recorded
+# in December 2026 (without RugCheck): (number of buys, average %). Graduation mode has its own scorecard.
+TESTED = {"degen": (449, -11), "launch": (107, -13), "graduated": (181, -11), "momentum": (110, -6),
+          "default": (58, -4), "runner": (185, -1), "kol": (3177, -7)}
+
+
+def tested(name: str | None) -> str:
+    """One honest line about how a strategy did in testing."""
+    if name == "grad":
+        return (f"🧪 Tested: +11% a trade on the past coins it was built on, but {NEW_COINS['bot']:+d}% on "
+                f"the first {NEW_COINS['n']} new ones. Not proven, so keep it on paper.")
+    if name not in TESTED:
+        return "🧪 Not tested yet, so try it on paper first."
+    n, avg = TESTED[name]
+    return f"🧪 Tested on {n:,} past buys: <b>{avg:+d}% a trade</b> after fees, so keep it on paper."
+
+
 def preset_scan(cfg: Config, name: str):
     """The scan filters of a /focus preset, without touching the running config."""
     import dataclasses
@@ -449,8 +466,8 @@ class SettingsStore:
                "📈 Add momentum coins too: <code>/set rmomentum 1</code>\n\n")
             + "Tune with /set (keys starting with r, see /settings). "
             "Off: <code>/runner off</code>.\n"
-            "⚠️ In testing only ~1 in 6 buys won, but winners ran +100-300%. "
-            "Expect many small losses. Use money you can lose.")
+            + tested("runner") + "\n28% of the buys won: many small losses, a few big winners, "
+            "no profit overall.")
 
     def show_grad(self) -> str:
         return (
@@ -461,9 +478,7 @@ class SettingsStore:
             f"<b>Sells:</b> {PLAN[6:]}, whichever comes first. No stop loss: these crashes take one "
             "second, and every stop I tested made the results worse.\n"
             f"<b>Buy size:</b> {self.cfg.risk.position_size_sol:g} SOL (<code>/set size 0.05</code>)\n\n"
-            f"🧪 <b>Not proven, so keep it on paper.</b> The 104 past picks it was built on made +11% a "
-            f"trade after fees, but the first {NEW_COINS['n']} new ones averaged {NEW_COINS['bot']:+d}%, and "
-            f"{NEW_COINS['crashed']} of them lost more than half. /grad shows your own score.\n"
+            f"{tested('grad')} /grad shows your own score.\n"
             "Off: <code>/grad off</code>.")
 
     def show_degen(self) -> str:
@@ -484,7 +499,8 @@ class SettingsStore:
             f"{self.cfg.execution.slippage_bps / 100:g}%\n"
             f"<b>Buy size:</b> {r.position_size_sol:g} SOL (change: <code>/set size 0.02</code>)\n\n"
             "Tweak anything with /set. Turn off with <code>/degen off</code>.\n"
-            "⚠️ Most new launches go to zero within minutes. Use money you can lose.")
+            + tested("degen") + "\nThese coins can fall 50-90% in one second, so the "
+            f"-{r.stop_loss_pct:g}% stop often sells much lower.")
 
     def apply_preset(self, name: str) -> str:
         if self.mode:
@@ -494,7 +510,8 @@ class SettingsStore:
             self._apply(k, v)
         self.focus = name
         self._save()
-        return f"✅ Focus: <b>{p['title']}</b>\n{p['desc']}\n\n" + self.show_filters(header=False)
+        return (f"✅ Focus: <b>{p['title']}</b>\n{p['desc']}\n{tested(name)}\n\n"
+                + self.show_filters(header=False))
 
     def reset(self) -> int:
         n = len(self.overrides)
@@ -522,6 +539,11 @@ class SettingsStore:
         mark = " ✏️" if k in self.overrides else ""
         label = {"dex": "Coins from", "xmode": "X buzz"}.get(k) or SETTINGS[k].label
         return f"<code>{k:<10}</code> {label}: <b>{_fmt(k, _get(self.cfg, k))}</b>{mark}"
+
+    def tested(self) -> str:
+        """The test result of whatever the bot is trading right now."""
+        custom = any(k in self.overrides for k in FILTER_KEYS)
+        return tested(self.mode or self.focus or ("custom" if custom else "default"))
 
     def focus_title(self) -> str:
         if self.mode:

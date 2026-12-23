@@ -6,6 +6,30 @@ then buys. Positions are managed with take-profit, stop-loss, trailing stop and
 max-hold exits. It trades **paper** (simulated) by default. **Live** mode swaps
 through Jupiter.
 
+## Does it make money? What every strategy scored
+Each strategy's own rules, replayed on recorded coins (December 2026), after fees and realistic delays:
+
+| Strategy | Past buys | Average per trade | Won |
+|---|---|---|---|
+| 🚀 New launches (`/focus launch`) | 107 | **-13%** (±4) | 30% |
+| 🔥 Degen mode | 449 | **-11%** (±2) | 28% |
+| 🎓 Just graduated (`/focus graduated`) | 181 | **-11%** (±4) | 37% |
+| 👑 Copying wallets that had made money before | 3,177 | **-7%** | |
+| 📈 Momentum (`/focus momentum`) | 110 | **-6%** (±4) | 37% |
+| 📉 Dip caller's dip calls | | **-5%** | |
+| Default filters in `config.toml` | 58 | **-4%** (±4) | 43% |
+| 🏃 Runner mode | 185 | **-1%** (±7) | 28% |
+| 🎓 Graduation mode, past coins it was built on | 104 | +11% (±3) | 76% |
+| 🎓 Graduation mode, **new coins** | 12 | **-5%** (±13) | 67% |
+
+**Nothing here is proven to make money, so keep the bot in paper mode.** The number in brackets is the
+margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
+shows the same results next to each choice.
+
+Also tried and dropped: buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the
+hour), providing liquidity to earn the fees of fake volume (-13% an hour), buying relaunches of the same
+coin, stop losses of 10-50% on graduated coins, and "smart" early buyers as a signal.
+
 ## Quick start
 ```bash
 pip install -r requirements.txt
@@ -93,8 +117,9 @@ Maximum-risk sniping of brand-new pump.fun launches:
 - Every value can be changed with `/set` (e.g. `/set exitprogress 70`, `/set size 0.02`).
   `/degen off` restores your previous settings.
 
-Reality check: in testing, new launches often dump 50-90% within seconds, faster than
-any stop loss can react. Use a small buy size.
+Reality check: replayed on 449 buys (Dec 3-10), these rules lost **11% per trade** and lost in 20 of 21
+recordings. New launches often dump 50-90% within a second: the -15% stop sold at -30% on average.
+Paper mode only.
 
 ### 🏃 Runner mode (`/runner on`, `/runner off`)
 Buys fresh pump.fun launches whose first minutes look like the coins that ran.
@@ -170,6 +195,11 @@ every 15 s, buys the first moment every check passes), the default rule made
 lost -5% per trade, so the learner's suggestions should not be applied blindly.
 Runner mode finds runners far better than chance, but after fees the edge is
 small and currently negative: use paper mode or the smallest size.
+
+**All 21 recordings together (Dec 3-10):** 185 buys, **-1% per trade** (±7), 28% won. About 1 in 17
+was crashed by dozens of wallets selling in the same second (-65% on average): one person often controls
+hundreds of wallets. Without those the rest made about +3%, but nothing visible before the buy gave
+them away.
 
 **Bad days happen.** Session 9 (Dec 8) lost on every filter: only 0.6% of
 launches graduated that day, against 1-2% on the others. Nothing measured before
