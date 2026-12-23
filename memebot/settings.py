@@ -456,7 +456,7 @@ class SettingsStore:
             "🎓 <b>GRADUATION MODE ON</b>\n\n"
             "Watches every coin that moves from pump.fun to PumpSwap. After 20 seconds it scores the "
             "demand (many different buyers, few tiny or bot-sized trades, no single big buyer) and buys "
-            "about the best fifth: 2-4 coins an hour.\n"
+            "about the best fifth: 2-3 coins an hour.\n"
             f"<b>Sells:</b> {PLAN[6:]}, whichever comes first. No stop loss: these crashes take one "
             "second, and every stop I tested made the results worse.\n"
             f"<b>Buy size:</b> {self.cfg.risk.position_size_sol:g} SOL (<code>/set size 0.05</code>)\n\n"

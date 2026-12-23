@@ -29,7 +29,8 @@ SOURCE = "grad"                  # marks these positions in the portfolio
 FILE = "gradmode.jsonl"          # the practice scorecard
 BUY_LAG_S, SELL_LAG_S = 3, 2     # what a swap needs to land: paper trades wait this long too
 TOO_LATE_S = 15                  # still not bought this long after the pick: skip it
-PROOF_CALLS = 100                # finished practice calls before live mode may use real SOL
+PROOF_CALLS = 100                # finished practice calls before live mode may use real SOL ...
+PROOF_SE = 2                     # ... and their average must be 2x its margin of error above zero
 KEEP_S = 900                     # forget a coin 15 min after it graduated
 SAFE = "pump.fun's own pool: no minting, no freezing, liquidity locked"
 PLAN = f"sells at +{TAKE_PROFIT}% or {SELL_BY_S // 60}:{SELL_BY_S % 60:02d} after graduation"
@@ -192,9 +193,12 @@ class GradMode:
 
     # ---------- real money only once it is proven ----------
     def proven(self) -> bool:
-        """100+ finished practice calls, and their average is above its own margin of error."""
+        """Checked again on every call: if later calls go badly, real trading locks again.
+
+        In simulations a rule as good as the past test opens this lock after 100 calls about 93% of
+        the time, a worthless one about 4% of the time."""
         r = self.card.results()
-        return len(r) >= PROOF_CALLS and statistics.mean(r) > statistics.stdev(r) / len(r) ** 0.5
+        return len(r) >= PROOF_CALLS and statistics.mean(r) > PROOF_SE * statistics.stdev(r) / len(r) ** 0.5
 
     def ready(self) -> bool:
         return bool(self.bot.cfg.grad.live_now) or self.proven()

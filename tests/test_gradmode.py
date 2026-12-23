@@ -130,12 +130,14 @@ def test_live_mode_practises_until_it_is_proven(world):
 
     def record(results):
         g.card.done = [GradCall("m", "p", 0, 0, .9, True, 1, 1, "tp", 1, r) for r in results]
-    record([30, -20] * (PROOF_CALLS // 2 - 1))
+    record([40, -20] * (PROOF_CALLS // 2 - 1))
     assert not g.ready()                                  # good average, too few calls
-    record([26, -25] * (PROOF_CALLS // 2))
-    assert not g.ready()                                  # enough calls, average within its margin of error
-    record([30, -20] * (PROOF_CALLS // 2))
+    record([28, -20] * (PROOF_CALLS // 2))
+    assert not g.ready()                                  # +4% on average, but that can still be luck
+    record([40, -20] * (PROOF_CALLS // 2))
     assert g.ready() and "trades real SOL" in g.lock_text()
+    record([40, -20] * (PROOF_CALLS // 2) + [-50] * 20)
+    assert not g.ready()                                  # it went bad later: locked again
     record([])
     assert not g.ready()
     say(world.bot, world.fake, "/set gradlive 1")         # the owner's own choice

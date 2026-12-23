@@ -51,7 +51,7 @@ Coins come from DexScreener plus GeckoTerminal new/trending pools.
 It trades the dip caller's [graduation calls](#-graduation-calls) by itself, because speed matters:
 - 20 seconds after a coin moves from pump.fun to PumpSwap, it scores the demand on six clues (many
   different buyers, few tiny or bot-sized trades, no single big buyer) and buys about the best fifth:
-  2-4 coins an hour.
+  2-3 coins an hour.
 - It sells at **+30%, or 4:15 after graduation**, whichever comes first. The price comes straight from
   the chain and is checked twice a second.
 - **No stop loss, on purpose.** These crashes take one second, and every stop tested (10% to 50%)
@@ -70,9 +70,9 @@ The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all 
 The rule was built on these coins, so expect less on new ones. `/grad` shows the score on new coins.
 
 **Real SOL is locked until it's proven.** With `mode = "live"` it only practises, without spending
-anything, until 100 finished practice calls average clearly above zero (more than their own margin of
-error). At 2-4 picks an hour that takes two or three days of running. `/set gradlive 1` skips the lock at
-your own risk. In paper mode it trades simulated SOL right away, with PumpSwap's real fees and the
+anything, until 100 finished practice calls average clearly above zero (more than twice their margin of
+error), and it locks again if later calls go badly. That takes about two days of running (2-3 picks an
+hour). `/set gradlive 1` skips the lock at your own risk. In paper mode it trades simulated SOL right away, with PumpSwap's real fees and the
 time a real swap needs to land.
 
 It replaces the normal scanner while it's on. The daily loss limit, `/pause`, buy size and max open
