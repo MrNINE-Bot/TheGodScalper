@@ -47,15 +47,15 @@ Fine-tune single filters with `/set`, e.g. `/set minfdv 20000`, `/set dex pumpsw
 Coins come from DexScreener plus GeckoTerminal new/trending pools.
 
 ### 🎓 Graduation mode (`/grad on`, `/grad off`)
-**The only strategy here with a positive test so far, and it still has to prove itself on new coins.**
+**The best test on past coins so far, but it is not proven: the first new coins did worse. Paper only.**
 It trades the dip caller's [graduation calls](#-graduation-calls) by itself, within seconds, day and night:
 - 20 seconds after a coin moves from pump.fun to PumpSwap, it scores the demand on six clues (many
   different buyers, few tiny or bot-sized trades, no single big buyer) and buys about the best fifth:
   2-3 coins an hour.
 - It sells at **+30%, or 4:15 after graduation**, whichever comes first. The price comes straight from
   the chain and is checked twice a second.
-- **No stop loss, on purpose.** These crashes take one second, and every stop tested (10% to 50%)
-  made the results worse.
+- **No stop loss, on purpose.** Many of these crashes take one second, and every stop tested (10% to
+  50%) made the results worse: coins that were down 15-30% usually came back.
 - RugCheck is skipped (no time for it). Only pools made by pump.fun itself are bought: those coins
   can't be minted or frozen and their liquidity is locked. That does not stop the maker from dumping.
 
@@ -67,13 +67,16 @@ The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all 
 | The bot (3 s and 2 s) | **+11%** (±3) | 76% | 6% |
 | Coins it skipped | -1% to -3% | | |
 
-The rule was built on these coins, so expect less on new ones. `/grad` shows the score on new coins.
+The rule was built on these coins, so this table flatters it. **The first 12 new coins** (8 live, 4
+rebuilt from the chain for days it never saw) averaged **-5% for the bot and -9% for a person**; 3 of the
+12 lost more than half. One crash eats about three wins, so everything depends on how often coins crash.
+12 is too few to say it doesn't work, and far too few to say it does. `/grad` shows your own score.
 
 **Real SOL is locked until it's proven.** With `mode = "live"` it only practises, without spending
 anything, until 100 finished practice calls average clearly above zero (more than twice their margin of
 error), and it locks again if later calls go badly. That takes about two days of running (2-3 picks an
-hour). `/set gradlive 1` skips the lock at your own risk. In paper mode it trades simulated SOL right away, with PumpSwap's real fees and the
-time a real swap needs to land.
+hour). `/set gradlive 1` skips the lock at your own risk. In paper mode it trades simulated SOL right
+away, with PumpSwap's real fees and the time a real swap needs to land.
 
 It replaces the normal scanner while it's on. The daily loss limit, `/pause`, buy size and max open
 positions still apply. You don't need the dip caller running at the same time.
@@ -334,15 +337,15 @@ collapse: half of them are down 42% by minute 10 and 85% by minute 15. So:
 with fees and slippage taken off, and it also follows every coin it skipped, so you can see
 whether the calls really beat the rest. `/grads off` stops these calls.
 
-**Not proven yet.** On 492 recorded graduations (Dec 11-23, 2026) the 99 calls averaged +9.5%
-after fees with 75% winners, and the skipped coins averaged -3%. But:
-- the rule was built on those same coins, so expect less on new ones
+**🧪 Test calls: don't use real money on them yet.** On 510 recorded graduations (Dec 11-23, 2026)
+the 104 calls averaged +10% after fees with 75% winners, and the skipped coins averaged -3%. But:
+- the rule was built on those same coins, and **the first 12 new coins averaged -9%**
 - **it does not win every day**: on Dec 11 the 11 calls lost 21% on average, while Dec 21, 22 and
   23 averaged +10%, +11% and +21%
 - about 1 call in 10 crashed 50% or more before the sell alert
 
-The rule is frozen in `memebot/grad_rule.json`; only new coins count as proof. Wait for 100+
-finished calls.
+The rule is frozen in `memebot/grad_rule.json`; only new coins count as proof. Every call says it's a
+test until your own scorecard has 100 finished calls that average clearly above zero.
 
 ### 📉 Dip calls
 **Watch only: replayed on past coins, these lost about 5% each after fees.** `/dips off` stops them.

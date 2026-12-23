@@ -8,7 +8,8 @@ from memebot import gradmode
 from memebot.dipcaller import DipCaller
 from memebot.executor import Fill
 from memebot.gradcalls import DECIDE_S, EXTRA, SELL_BY_S, GradCall, fee
-from memebot.gradmode import BUY_LAG_S, PROOF_CALLS, SELL_LAG_S
+from memebot.gradcalls import PROOF_CALLS
+from memebot.gradmode import BUY_LAG_S, SELL_LAG_S
 from tests.test_degen import say
 from tests.test_gradcalls import STRONG, T0, WEAK, pool
 from tests.test_momentum import pumping

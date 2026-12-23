@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
+from .gradcalls import NEW_COINS
 from .gradmode import PLAN
 
 log = logging.getLogger(__name__)
@@ -460,9 +461,10 @@ class SettingsStore:
             f"<b>Sells:</b> {PLAN[6:]}, whichever comes first. No stop loss: these crashes take one "
             "second, and every stop I tested made the results worse.\n"
             f"<b>Buy size:</b> {self.cfg.risk.position_size_sol:g} SOL (<code>/set size 0.05</code>)\n\n"
-            "On 104 past picks this made +11% a trade after fees, 76% won. About 1 in 17 lost more than "
-            "half. The rule was built on those coins, so only new ones count: /grad shows the score.\n"
-            "Off: <code>/grad off</code>. ⚠️ Use money you can lose.")
+            f"🧪 <b>Not proven, so keep it on paper.</b> The 104 past picks it was built on made +11% a "
+            f"trade after fees, but the first {NEW_COINS['n']} new ones averaged {NEW_COINS['bot']:+d}%, and "
+            f"{NEW_COINS['crashed']} of them lost more than half. /grad shows your own score.\n"
+            "Off: <code>/grad off</code>.")
 
     def show_degen(self) -> str:
         r, sc = self.cfg.risk, self.cfg.scan

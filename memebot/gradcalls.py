@@ -1,13 +1,13 @@
 """Graduation calls: an alert-only rule for coins that have just moved from pump.fun to PumpSwap.
 
-What about 490 recorded graduations showed (Dec 2026): for the first ~5 minutes pump.fun's own
-"boost" money (about 17.6 SOL) keeps buying the coin. Coins that many different people want (lots
-of wallets in the first 2 seconds, few dust or bot-sized trades, no single big buyer) usually climb
-during those minutes and then collapse: half are down about 40% by minute 10. So the call comes 20 seconds
-after graduation, and the plan is +30% or out at 4:15, never hold.
+What 510 recorded graduations showed (Dec 2026): for the first ~5 minutes pump.fun's own "boost"
+money (about 17.6 SOL) keeps buying the coin. Coins that many different people want (lots of wallets
+in the first 2 seconds, few dust or bot-sized trades, no single big buyer) usually climb during those
+minutes and then collapse: half are down about 40% by minute 10. So the call comes 20 seconds after
+graduation, and the plan is +30% or out at 4:15, never hold.
 
-The rule (grad_rule.json) was frozen on 2026-12-23 and is NOT proven yet: it won on three of the
-four days it was built on and lost badly on the other (Dec 11). Every graduation is
+The rule (grad_rule.json) was frozen on 2026-12-23 and is NOT proven: it won on three of the four
+days it was built on, and the first new coins did worse (NEW_COINS below). Every graduation is
 followed, picked or not, so the scorecard shows whether the picks really beat the coins it skipped.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from statistics import mean, stdev
 
 RULE = json.loads(Path(__file__).with_name("grad_rule.json").read_text(encoding="utf-8"))
 DECIDE_S = RULE["decide_s"]              # judge the first 20 seconds after graduation
@@ -30,6 +31,13 @@ GRAD_CALLS_FILE = "gradcalls.jsonl"
 FEES = [(420, .0125), (1470, .012), (2460, .0115), (3440, .011), (4420, .0105), (9820, .01),
         (float("inf"), .0095)]
 EXTRA = 0.005                            # priority fee + slippage per side
+
+
+# The only fair test: coins the rule was NOT built on (graduated after it was frozen, or rebuilt from
+# the chain for days it never saw). Average % per trade after fees, for a person and for the bot.
+NEW_COINS = {"n": 12, "you": -9, "bot": -5, "crashed": 3}
+PROOF_CALLS = 100                        # the scorecard counts as proof after this many calls ...
+PROOF_SE = 2                             # ... if their average is 2x its margin of error above zero
 
 
 def is_graduation(mint: bytes, creator: bytes) -> bool:
@@ -199,12 +207,24 @@ class GradCaller:
                 f"Market cap {call.price:,.0f} SOL\n"
                 f"<b>Plan:</b> buy within 30 seconds or skip it. I'll tell you when to sell: at "
                 f"+{TAKE_PROFIT}%, or about 4 minutes from now no matter what. Don't hold it.\n"
-                f"<code>{call.mint}</code>\n{links(call.mint)}\n"
-                f"⚠️ New rule, not proven. {self.stats_line()}. About 1 in 10 crashed before the sell "
-                "alert in testing, so keep it small.")
+                f"<code>{call.mint}</code>\n{links(call.mint)}\n{self._warning()}")
+
+    def _warning(self) -> str:
+        if self.proven():
+            return f"⚠️ About 1 in 10 crashes before the sell alert, so keep it small. {self.stats_line()}."
+        return (f"🧪 <b>Test call: watch it, don't use real money.</b> On the first {NEW_COINS['n']} new coins "
+                f"these calls averaged {NEW_COINS['you']:+d}% each. {self.stats_line()}.")
 
     def results(self) -> list[float]:
         return [c.result for c in self.done if c.pick and c.result is not None]
+
+    def proven(self) -> bool:
+        """Enough finished calls, clearly above zero. If later calls go badly it's unproven again.
+
+        In simulations a rule as good as the past test passes after 100 calls about 93% of the time,
+        a worthless one about 4% of the time."""
+        r = self.results()
+        return len(r) >= PROOF_CALLS and mean(r) > PROOF_SE * stdev(r) / len(r) ** 0.5
 
     def stats_line(self) -> str:
         r = self.results()
@@ -220,7 +240,8 @@ class GradCaller:
         if skipped:
             lines.append(f"Coins I skipped: {len(skipped)}, average {sum(skipped) / len(skipped):+.1f}%")
         lines.append(f"Results assume you buy {self.buy_lag:g} s after the call and sell "
-                     f"{self.sell_lag:g} s after the alert. Wait for at least 100 calls before trusting the average.")
+                     f"{self.sell_lag:g} s after the alert. Wait for at least {PROOF_CALLS} calls before "
+                     "trusting the average.")
         for c in [c for c in self.done if c.pick][-8:][::-1]:
             lines.append(f"• {c.mint[:6]} score {c.score * 100:.0f} → {c.result:+.0f}% "
                          f"({'+30% hit' if c.alert == 'tp' else 'time up'})")

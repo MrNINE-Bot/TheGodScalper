@@ -3,10 +3,10 @@
 A call only works if you act within seconds, day and night, so the bot does it. Replayed through this
 code, 104 picks out of 510 recorded graduations (Dec 11-23, 2026) averaged +11% after fees at bot
 speed (buy 3 s after the pick, sell 2 s after the trigger) against +10% at human speed (15 s and
-10 s), and 6% of them lost more than half against 9%.
+10 s). But the rule was built on those coins, and the first new ones did worse (gradcalls.NEW_COINS).
 
-That is a test on past coins, not proof. So in live mode it only practises, without spending SOL,
-until 100 finished practice calls average clearly more than zero (or you /set gradlive 1 yourself).
+So in live mode it only practises, without spending SOL, until 100 finished practice calls average
+clearly more than zero (or you /set gradlive 1 yourself).
 
 It has its own stream of PumpSwap trades: the dip caller's feed with the calls switched off.
 """
@@ -14,14 +14,13 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import statistics
 import threading
 import time
 from pathlib import Path
 
 from .dexscreener import DexScreener
 from .dipcaller import DipCaller
-from .gradcalls import SELL_BY_S, TAKE_PROFIT, GradCall, GradCaller
+from .gradcalls import PROOF_CALLS, SELL_BY_S, TAKE_PROFIT, GradCall, GradCaller
 from .strategy import exit_signal
 
 log = logging.getLogger("memebot")
@@ -30,8 +29,6 @@ SOURCE = "grad"                  # marks these positions in the portfolio
 FILE = "gradmode.jsonl"          # the practice scorecard
 BUY_LAG_S, SELL_LAG_S = 3, 2     # what a swap needs to land: paper trades wait this long too
 TOO_LATE_S = 15                  # still not bought this long after the pick: skip it
-PROOF_CALLS = 100                # finished practice calls before live mode may use real SOL ...
-PROOF_SE = 2                     # ... and their average must be 2x its margin of error above zero
 KEEP_S = 900                     # forget a coin 15 min after it graduated
 SAFE = "pump.fun's own pool: no minting, no freezing, liquidity locked"
 PLAN = f"sells at +{TAKE_PROFIT}% or {SELL_BY_S // 60}:{SELL_BY_S % 60:02d} after graduation"
@@ -193,16 +190,8 @@ class GradMode:
             return next((p.price / 1e9 for p in f.pools.values() if p.mint == token and p.canon), None)
 
     # ---------- real money only once it is proven ----------
-    def proven(self) -> bool:
-        """Checked again on every call: if later calls go badly, real trading locks again.
-
-        In simulations a rule as good as the past test opens this lock after 100 calls about 93% of
-        the time, a worthless one about 4% of the time."""
-        r = self.card.results()
-        return len(r) >= PROOF_CALLS and statistics.mean(r) > PROOF_SE * statistics.stdev(r) / len(r) ** 0.5
-
     def ready(self) -> bool:
-        return bool(self.bot.cfg.grad.live_now) or self.proven()
+        return bool(self.bot.cfg.grad.live_now) or self.card.proven()
 
     def _scored(self, call: GradCall):
         if call.pick and self.on and self.live and not self.ready():
@@ -214,7 +203,7 @@ class GradMode:
         n = len(self.card.results())
         if not self.live:
             return "📝 Paper mode: simulated trades, no real SOL."
-        if self.proven():
+        if self.card.proven():
             return f"🔓 {n} finished practice calls average clearly above zero: it trades real SOL."
         if self.bot.cfg.grad.live_now:
             return ("⚠️ It trades <b>real SOL</b> although the rule isn't proven yet. "

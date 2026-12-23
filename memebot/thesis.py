@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 
+from .gradcalls import NEW_COINS
 from .gradmode import PLAN
 
 IDEA = {
@@ -53,7 +54,8 @@ def build(symbol: str, token: str, why: str, safety: str, risk, source: str, mod
         f"take profit +{risk.take_profit_pct:.0f}%, stop -{risk.stop_loss_pct:.0f}%, "
         f"trailing {risk.trailing_stop_pct:.0f}% once up {risk.trailing_activate_pct:.0f}%, "
         f"out within {risk.max_hold_min:.0f} min")
-    record = ("+11% a trade on 104 past picks, not proven on new coins" if grad else
+    record = (f"not proven: +11% a trade on the 104 past picks it was built on, "
+              f"{NEW_COINS['bot']:+d}% on the first {NEW_COINS['n']} new ones" if grad else
               "backtests of this strategy are negative lately")
     private = (
         f"🧠 <b>Thesis ${esc(symbol)}</b>\n"

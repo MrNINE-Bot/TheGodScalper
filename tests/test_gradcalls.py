@@ -1,12 +1,13 @@
 """Graduation calls. tests/graduations.json holds the first 20 s of trades of 4 real coins (public chain data)."""
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from memebot.dipcaller import CREATE_POOL, DipCaller, Pool
-from memebot.gradcalls import (BUY_LAG_S, DECIDE_S, RULE, SELL_BY_S, SELL_LAG_S, GradCaller, after_costs,
-                               clues, is_graduation, score)
+from memebot.gradcalls import (BUY_LAG_S, DECIDE_S, RULE, SELL_BY_S, SELL_LAG_S, GradCall, GradCaller,
+                               after_costs, clues, is_graduation, score)
 from memebot.solkeys import b58decode
 from tests.test_dipcaller import create_event, logs, trade_event
 
@@ -83,6 +84,16 @@ def test_nothing_is_judged_on_incomplete_trades():
     assert run(g, pool(STRONG), {}, start=DECIDE_S + 11) == [] and not g.done
     g = GradCaller(None)                                                         # not made by pump.fun
     assert run(g, pool(STRONG, canon=False), {}) == [] and not g.done
+
+
+def test_calls_say_dont_use_real_money_until_the_scorecard_proves_them():
+    g, p = GradCaller(None), pool(STRONG)
+    assert "don't use real money" in g.check({p.pool: p}, T0 + DECIDE_S)[0]
+    done = GradCall("m", "p", 0, 0, .8, True, 1, 1, "tp", 1, None)
+    g = GradCaller(None)
+    g.done = [replace(done, result=r) for r in [40, -20] * 50]                   # 100 calls, +10% each
+    text = g.check({p.pool: p}, T0 + DECIDE_S)[0]
+    assert "don't use real money" not in text and "keep it small" in text
 
 
 def test_a_short_feed_drop_does_not_cost_the_coin():
