@@ -46,6 +46,38 @@ Fine-tune single filters with `/set`, e.g. `/set minfdv 20000`, `/set dex pumpsw
 (`pumpfun`, `pumpswap`, `pump` = both, `all`). `/filters` shows them.
 Coins come from DexScreener plus GeckoTerminal new/trending pools.
 
+### 🎓 Graduation mode (`/grad on`, `/grad off`)
+**The only strategy here with a positive test so far, and it still has to prove itself on new coins.**
+It trades the dip caller's [graduation calls](#-graduation-calls) by itself, because speed matters:
+- 20 seconds after a coin moves from pump.fun to PumpSwap, it scores the demand on six clues (many
+  different buyers, few tiny or bot-sized trades, no single big buyer) and buys about the best fifth:
+  2-4 coins an hour.
+- It sells at **+30%, or 4:15 after graduation**, whichever comes first. The price comes straight from
+  the chain and is checked twice a second.
+- **No stop loss, on purpose.** These crashes take one second, and every stop tested (10% to 50%)
+  made the results worse.
+- RugCheck is skipped (no time for it). Only pools made by pump.fun itself are bought: those coins
+  can't be minted or frozen and their liquidity is locked. That does not stop the maker from dumping.
+
+The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all fees:
+
+| Speed | Average | Won | Lost more than half |
+|---|---|---|---|
+| You, tapping (buy 15 s after the call, sell 10 s after the alert) | +8% (±3) | 73% | 9% |
+| The bot (3 s and 2 s) | **+11%** (±3) | 76% | 6% |
+| Coins it skipped, at bot speed | -1% | | |
+
+The rule was built on these coins, so expect less on new ones. `/grad` shows the score on new coins.
+
+**Real SOL is locked until it's proven.** With `mode = "live"` it only practises, without spending
+anything, until 100 finished practice calls average clearly above zero (more than their own margin of
+error). At 2-4 picks an hour that takes two or three days of running. `/set gradlive 1` skips the lock at
+your own risk. In paper mode it trades simulated SOL right away, with PumpSwap's real fees and the
+time a real swap needs to land.
+
+It replaces the normal scanner while it's on. The daily loss limit, `/pause`, buy size and max open
+positions still apply. You don't need the dip caller running at the same time.
+
 ### 🔥 Degen mode (`/degen on`, `/degen off`)
 Maximum-risk sniping of brand-new pump.fun launches:
 - Live launch feed from PumpPortal; each launch is checked about 1 minute after creation,
@@ -360,7 +392,8 @@ names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake
 Each BUY message in Telegram now includes a short thesis: the idea, the signals that fired,
 safety check, main risk, exit plan and an honest track-record line. Below it is a
 **copy-ready post** (tap to copy) with a disclosure that your bot holds the coin, in case you
-want to post a call yourself. The bot never posts anything publicly.
+want to post a call yourself. The bot never posts anything publicly. Graduation-mode buys come without
+a post: the bot sells within 4 minutes, so your readers would be buying what you are selling.
 
 ## Live mode (real money)
 1. Create a **new, separate wallet** in Phantom just for the bot (never your main wallet).
@@ -390,6 +423,7 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `strategy.py` | entry filters / exit rules (pure, tested) |
 | `executor.py` | paper fills or Jupiter swaps + RPC |
 | `reclaim.py` | closes empty token accounts, returns their deposits |
+| `gradmode.py`, `gradcalls.py` | graduation mode and the rule it trades |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
 | `telegram.py` | alerts + remote commands |
 | `bot.py` | main loop |

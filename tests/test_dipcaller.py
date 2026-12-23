@@ -185,3 +185,39 @@ def test_calls_with_the_old_wrong_prices_are_not_counted(tmp_path):
     pools = tmp_path / "pools.json"
     pools.write_text(json.dumps([{"pool": "P", "mint": "M", "created": 0, "mcap0": 1, "trades": []}]))
     assert not DipCaller(send=lambda m: None, calls_path=None, pools_path=str(pools)).pools
+
+
+def test_a_cut_stream_comes_straight_back(monkeypatch):
+    """The free public RPC cuts a stream every couple of minutes; a dead one is not hammered."""
+    import time
+    import websocket
+    now, waits = [1000.0], []
+
+    class Ws:
+        def __init__(self):
+            self.n = 0
+
+        def send(self, _):
+            pass
+
+        def recv(self):
+            self.n += 1
+            if self.n == 1:
+                return '{"result": 1}'                    # subscribed
+            now[0] += 120 if not waits else 1             # the first one lasts 2 min, the next 1 s
+            raise ConnectionError("Invalid close opcode 1006")
+
+        def close(self):
+            pass
+
+    class Stop:
+        def is_set(self):
+            return len(waits) == 2
+
+        def wait(self, s):
+            waits.append(s)
+    monkeypatch.setattr(time, "time", lambda: now[0])
+    monkeypatch.setattr(websocket, "create_connection", lambda url, timeout: Ws())
+    dc = DipCaller(calls_path=None)
+    dc.stream("wss://example", Stop())
+    assert waits == [0.2, 3] and not dc.feed_ok and dc.down_since == 1121     # down since the second cut

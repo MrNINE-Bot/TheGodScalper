@@ -124,6 +124,12 @@ class KolConfig:
 
 
 @dataclass
+class GradConfig:
+    """🎓 Graduation mode (/grad on)."""
+    live_now: bool = False           # live mode: use real SOL before 100+ practice calls prove the rule
+
+
+@dataclass
 class TelegramConfig:
     enabled: bool = True               # active only if token + chat id are set
     summary_min: float = 60            # periodic status message; 0 = off
@@ -137,6 +143,7 @@ class Config:
     scan: ScanConfig = field(default_factory=ScanConfig)
     runner: RunnerConfig = field(default_factory=RunnerConfig)
     kol: KolConfig = field(default_factory=KolConfig)
+    grad: GradConfig = field(default_factory=GradConfig)
     safety: SafetyConfig = field(default_factory=SafetyConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
     execution: ExecConfig = field(default_factory=ExecConfig)
@@ -175,6 +182,7 @@ def load_config(path: str | Path | None) -> Config:
         scan=_fill(ScanConfig, raw.get("scan", {})),
         runner=_fill(RunnerConfig, raw.get("runner", {})),
         kol=_fill(KolConfig, raw.get("kol", {})),
+        grad=_fill(GradConfig, raw.get("grad", {})),
         safety=_fill(SafetyConfig, raw.get("safety", {})),
         risk=_fill(RiskConfig, raw.get("risk", {})),
         execution=_fill(ExecConfig, raw.get("execution", {})),

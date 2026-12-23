@@ -56,6 +56,11 @@ enabled = true
 summary_min = 60          # status message every N minutes (0 = off)
 notify_rejections = false # also alert when RugCheck blocks a token
 
+[grad]
+# Graduation mode (/grad on in Telegram). In live mode it only practises, without spending SOL, until
+# 100+ finished practice calls average clearly above zero. true = use real SOL right away.
+live_now = false
+
 [kol]
 # KOL copy mode (/kol in Telegram): buy right after wallets you follow buy.
 # Add wallets with /kol add ADDRESS NAME (saved in kol_wallets.json).

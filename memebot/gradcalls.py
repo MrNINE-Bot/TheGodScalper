@@ -95,8 +95,11 @@ class GradCall:
 
 
 class GradCaller:
-    def __init__(self, path: str | None = GRAD_CALLS_FILE):
+    def __init__(self, path: str | None = GRAD_CALLS_FILE, buy_lag: float = BUY_LAG_S,
+                 sell_lag: float = SELL_LAG_S, on_pick=None, on_done=None):
         self.path = path
+        self.buy_lag, self.sell_lag = buy_lag, sell_lag
+        self.on_pick, self.on_done = on_pick, on_done    # (call, clues) / (call): graduation mode
         self.on = True
         self.judged: set[str] = set()
         self.open: list[GradCall] = []
@@ -130,6 +133,8 @@ class GradCaller:
             self.open.append(call)
             if call.sent:
                 out.append(self._call_text(call, c))
+            if call.pick and self.on_pick:
+                self.on_pick(call, c)
         self.judged &= set(pools)
         for call in list(self.open):
             p = pools.get(call.pool)
@@ -144,7 +149,7 @@ class GradCaller:
         return out
 
     def _follow(self, call: GradCall, p, now: float, out: list[str]):
-        if not call.entry and now >= call.t + BUY_LAG_S:
+        if not call.entry and now >= call.t + self.buy_lag:
             call.entry = p.price
         if call.entry and not call.alert:
             up = (p.price / call.entry - 1) * 100
@@ -160,7 +165,7 @@ class GradCaller:
                            f"⏰ <b>SELL NOW</b> {call.mint[:6]}: time is up ({up:+.0f}%). The boost "
                            "buying ends in a minute and these coins usually crash right after")
                     out.append(f"{why}\n<code>{call.mint}</code>\n{links(call.mint)}")
-        if call.alert and now >= call.alert_t + SELL_LAG_S:
+        if call.alert and now >= call.alert_t + self.sell_lag:
             call.result = round(after_costs(call.entry, p.price), 1)
             self.open.remove(call)
             self.done.append(call)
@@ -169,8 +174,10 @@ class GradCaller:
                     f.write(json.dumps(asdict(call)) + "\n")
             if call.sent:
                 out.append(f"{'✅' if call.result > 0 else '❌'} {call.mint[:6]}: "
-                           f"<b>{call.result:+.0f}%</b> after fees (buying {BUY_LAG_S} s after the call, "
-                           f"selling {SELL_LAG_S} s after the alert)\n{self.stats_line()}")
+                           f"<b>{call.result:+.0f}%</b> after fees (buying {self.buy_lag:g} s after the call, "
+                           f"selling {self.sell_lag:g} s after the alert)\n{self.stats_line()}")
+            if self.on_done:
+                self.on_done(call)
 
     # ---------- texts ----------
     def _call_text(self, call: GradCall, c: dict) -> str:
@@ -185,8 +192,11 @@ class GradCaller:
                 f"⚠️ New rule, not proven. {self.stats_line()}. About 1 in 10 crashed before the sell "
                 "alert in testing, so keep it small.")
 
+    def results(self) -> list[float]:
+        return [c.result for c in self.done if c.pick and c.result is not None]
+
     def stats_line(self) -> str:
-        r = [c.result for c in self.done if c.pick and c.result is not None]
+        r = self.results()
         if not r:
             return "No finished graduation calls yet"
         return (f"Graduation calls: {len(r)} done, {100 * sum(x > 0 for x in r) / len(r):.0f}% won, "
@@ -194,11 +204,12 @@ class GradCaller:
 
     def stats(self) -> str:
         skipped = [c.result for c in self.done if not c.pick and c.result is not None]
-        lines = [f"<b>🎓 Graduation call scorecard</b> ({'on' if self.on else 'off'})", self.stats_line()]
+        state = "" if self.on_pick else f" ({'on' if self.on else 'off'})"
+        lines = [f"<b>🎓 Graduation call scorecard</b>{state}", self.stats_line()]
         if skipped:
             lines.append(f"Coins I skipped: {len(skipped)}, average {sum(skipped) / len(skipped):+.1f}%")
-        lines.append("Results assume you buy 15 s after the call and sell 10 s after the alert. "
-                     "Wait for at least 100 calls before trusting the average.")
+        lines.append(f"Results assume you buy {self.buy_lag:g} s after the call and sell "
+                     f"{self.sell_lag:g} s after the alert. Wait for at least 100 calls before trusting the average.")
         for c in [c for c in self.done if c.pick][-8:][::-1]:
             lines.append(f"• {c.mint[:6]} score {c.score * 100:.0f} → {c.result:+.0f}% "
                          f"({'+30% hit' if c.alert == 'tp' else 'time up'})")

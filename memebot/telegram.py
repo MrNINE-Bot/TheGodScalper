@@ -25,6 +25,7 @@ MENU = [  # shown in Telegram's "/" menu
     ("focus", "Choose which coins to trade"),
     ("degen", "🔥 Degen mode on/off"),
     ("runner", "🏃 Runner mode on/off"),
+    ("grad", "🎓 Graduation mode on/off and its score"),
     ("learn", "📚 Runner learning"),
     ("kol", "👑 Copy KOL wallets"),
     ("xtrend", "🐦 What's hot on X"),
@@ -51,6 +52,7 @@ HELP = (
     "/focus - choose which coins to trade (buttons)\n"
     "/degen on|off - 🔥 snipe new launches, quick flips\n"
     "/runner on|off - 🏃 buy launches that look like past runners\n"
+    "/grad on|off - 🎓 buy coins right after they graduate, sell within 4 minutes\n"
     "/learn - 📚 what runner mode learned (now | trades | apply | auto on|off)\n"
     "/kol - 👑 copy wallets you follow (on | off | add ADDRESS NAME | remove NAME)\n"
     "/xtrend - 🐦 coins and words trending on X\n"

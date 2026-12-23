@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
+from .gradmode import PLAN
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +95,7 @@ SETTINGS: dict[str, Setting] = {
     "mtrail":     Setting("runner", "momentum_trail", "Momentum trades: trailing stop", "%", 1, 95),
     "mtrailstart": Setting("runner", "momentum_trailstart", "Momentum trades: trail once up", "%", 0, 1000),
     "mmaxhold":   Setting("runner", "momentum_maxhold", "Momentum trades: max hold", "min", 1, 10_000),
+    "gradlive":   Setting("grad", "live_now", "Graduation mode: real SOL before it's proven (1/0)", "", 0, 1, True),
     "learnalways": Setting("runner", "learn_always", "Learning: also outside runner mode (1/0)", "", 0, 1, True),
 }
 # slippage is stored in basis points but shown/entered in %
@@ -173,8 +175,11 @@ RUNNER: dict = {
     "tp": 300, "sl": 30, "trail": 20, "trailstart": 60, "maxhold": 30, "exitprogress": 100,
     "cooldown": 240, "slippage": 15, "interval": 5, "maxprogress": 70,
 }
-MODES = {"degen": DEGEN, "runner": RUNNER}
-MODE_TITLE = {"degen": "🔥 DEGEN", "runner": "🏃 RUNNER"}
+# 🎓 Graduation mode: its entry and exit rules are fixed (gradcalls.py, gradmode.py).
+GRAD: dict = {"slippage": 15}
+MODES = {"degen": DEGEN, "runner": RUNNER, "grad": GRAD}
+MODE_TITLE = {"degen": "🔥 DEGEN", "runner": "🏃 RUNNER", "grad": "🎓 GRADUATION"}
+MODE_NAME = {"degen": "Degen", "runner": "Runner", "grad": "Graduation"}
 
 GROUPS = [
     ("🎯 Exits", ["tp", "sl", "trail", "trailstart", "maxhold", "exitprogress"]),
@@ -188,6 +193,7 @@ GROUPS = [
                         "rmomentum", "mtp", "msl", "mtrail", "mtrailstart", "mmaxhold",
                         "learnauto", "learnalways"]),
     ("👑 KOL copy", ["kol", "kolmin", "kolsol", "kolfresh", "kolchase", "kolprogress", "kolsell"]),
+    ("🎓 Graduation mode", ["gradlive"]),
     ("⚙️ Execution", ["slippage", "interval"]),
 ]
 FILTER_KEYS = GROUPS[2][1]
@@ -258,7 +264,7 @@ class SettingsStore:
         self.path = Path(path)
         self.overrides: dict = {}
         self.focus: str | None = None
-        self.mode: str | None = None      # "degen" | "runner" | None
+        self.mode: str | None = None      # "degen" | "runner" | "grad" | None
         self.pre_mode: dict = {}
         self.runner_exits: dict = {}      # learned exits, used whenever runner mode is on
         self.base_pumpportal = cfg.scan.use_pumpportal
@@ -346,6 +352,10 @@ class SettingsStore:
     def runner(self) -> bool:
         return self.mode == "runner"
 
+    @property
+    def grad(self) -> bool:
+        return self.mode == "grad"
+
     def mode_on(self, name: str) -> str:
         if self.mode and self.mode != name:
             self.mode_off()
@@ -357,11 +367,11 @@ class SettingsStore:
         self.mode, self.focus = name, None
         self.cfg.scan.use_pumpportal = name == "degen" or self.base_pumpportal
         self._save()
-        return self.show_degen() if name == "degen" else self.show_runner()
+        return {"degen": self.show_degen, "runner": self.show_runner, "grad": self.show_grad}[name]()
 
     def mode_off(self, name: str | None = None) -> str:
         if not self.mode or (name and self.mode != name):
-            return f"{(name or 'That').capitalize()} mode is already off."
+            return f"{MODE_NAME.get(name, 'That')} mode is already off."
         old = self.mode
         for k, v in self.pre_mode.items():
             try:
@@ -371,7 +381,7 @@ class SettingsStore:
         self.mode, self.pre_mode = None, {}
         self.cfg.scan.use_pumpportal = self.base_pumpportal
         self._save()
-        return f"🧊 <b>{old.capitalize()} mode OFF</b>. Your previous settings are back.\n\n" + self.show()
+        return f"🧊 <b>{MODE_NAME[old]} mode OFF</b>. Your previous settings are back.\n\n" + self.show()
 
     def apply_learned(self, values: dict) -> list[str]:
         """Apply learner output: runner filters + exits (exits stick to runner mode)."""
@@ -440,6 +450,19 @@ class SettingsStore:
             "Off: <code>/runner off</code>.\n"
             "⚠️ In testing only ~1 in 6 buys won, but winners ran +100-300%. "
             "Expect many small losses. Use money you can lose.")
+
+    def show_grad(self) -> str:
+        return (
+            "🎓 <b>GRADUATION MODE ON</b>\n\n"
+            "Watches every coin that moves from pump.fun to PumpSwap. After 20 seconds it scores the "
+            "demand (many different buyers, few tiny or bot-sized trades, no single big buyer) and buys "
+            "about the best fifth: 2-4 coins an hour.\n"
+            f"<b>Sells:</b> {PLAN[6:]}, whichever comes first. No stop loss: these crashes take one "
+            "second, and every stop I tested made the results worse.\n"
+            f"<b>Buy size:</b> {self.cfg.risk.position_size_sol:g} SOL (<code>/set size 0.05</code>)\n\n"
+            "On 104 past picks this made +11% a trade after fees, 76% won. About 1 in 17 lost more than "
+            "half. The rule was built on those coins, so only new ones count: /grad shows the score.\n"
+            "Off: <code>/grad off</code>. ⚠️ Use money you can lose.")
 
     def show_degen(self) -> str:
         r, sc = self.cfg.risk, self.cfg.scan
@@ -530,5 +553,6 @@ def focus_buttons() -> list[list[tuple[str, str]]]:
     rows = [[(PRESETS[n]["title"], f"/focus {n}") for n in names[i:i + 2]]
             for i in range(0, len(names), 2)]
     rows.append([("🔥 Degen mode", "/degen on"), ("🏃 Runner mode", "/runner on")])
+    rows.append([("🎓 Graduation mode", "/grad")])
     rows.append([("⚙️ All settings", "/settings")])
     return rows

@@ -19,5 +19,6 @@ dipcaller_token.txt
 dipcaller_chat.txt
 dipcalls.jsonl
 gradcalls.jsonl
+gradmode.jsonl
 dipcaller_pools.json*
 rpc_url.txt

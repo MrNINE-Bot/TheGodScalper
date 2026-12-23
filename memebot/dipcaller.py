@@ -496,12 +496,14 @@ class DipCaller:
                     if not v.get("err"):
                         self.handle_logs(v.get("logs") or [], time.time())
             except Exception as e:
+                # the free public RPC cuts every stream about once every 2 minutes: come straight back
+                worked = self.feed_ok and time.time() - self.last_gap > 15
                 self.feed_ok, self.last_gap = False, time.time()
                 self.down_since = self.down_since or time.time()
                 self.drops.append(time.time())
-                switched = rpc.failed(e)
-                log.warning("chain feed disconnected (%s), retry in %ss", str(e)[:80], 1 if switched else 3)
-                stop.wait(1 if switched else 3)
+                wait = 1 if rpc.failed(e) else 0.2 if worked else 3
+                log.warning("chain feed disconnected (%s), retry in %ss", str(e)[:80], wait)
+                stop.wait(wait)
             finally:
                 try:
                     ws and ws.close()

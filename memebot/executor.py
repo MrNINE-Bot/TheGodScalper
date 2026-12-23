@@ -30,12 +30,13 @@ class PaperExecutor:
     def __init__(self, cfg: ExecConfig):
         self.fee = cfg.paper_fee_pct / 100
 
-    def buy(self, mint: str, sol: float, price: float) -> Fill:
-        tokens = sol * (1 - self.fee) / price
+    def buy(self, mint: str, sol: float, price: float, fee: float | None = None) -> Fill:
+        """fee: the real cost of this side if known (graduation mode), else paper_fee_pct."""
+        tokens = sol * (1 - (self.fee if fee is None else fee)) / price
         return Fill(True, sol=sol, tokens=tokens, price=price, sig="paper")
 
-    def sell(self, mint: str, tokens: float, raw: int, price: float) -> Fill:
-        sol = tokens * price * (1 - self.fee)
+    def sell(self, mint: str, tokens: float, raw: int, price: float, fee: float | None = None) -> Fill:
+        sol = tokens * price * (1 - (self.fee if fee is None else fee))
         return Fill(True, sol=sol, tokens=tokens, price=price, sig="paper")
 
 
@@ -130,7 +131,7 @@ class JupiterExecutor:
             raise RuntimeError(f"tx {sig} not confirmed in time")
         return quote, sig
 
-    def buy(self, mint: str, sol: float, price: float) -> Fill:
+    def buy(self, mint: str, sol: float, price: float, fee: float | None = None) -> Fill:
         try:
             if self.sol_balance() < sol + 0.01:
                 return Fill(False, error="insufficient SOL (keeping 0.01 for fees)")
@@ -141,7 +142,7 @@ class JupiterExecutor:
         except Exception as e:
             return Fill(False, error=str(e))
 
-    def sell(self, mint: str, tokens: float, raw: int, price: float) -> Fill:
+    def sell(self, mint: str, tokens: float, raw: int, price: float, fee: float | None = None) -> Fill:
         try:
             raw_bal, ui_bal, _ = self.token_balance(mint)
             if raw_bal == 0:

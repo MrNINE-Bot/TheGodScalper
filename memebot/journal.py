@@ -102,7 +102,8 @@ class TradeJournal:
     def cost_pct(self, recs: list[dict] | None = None) -> tuple[float, int]:
         """(% round-trip cost the learner should assume, live trades it is based on)."""
         recs = self.records() if recs is None else recs
-        live = [r["cost_pct"] for r in recs if r.get("live")][-COST_WINDOW:]
+        live = [r["cost_pct"] for r in recs            # graduated coins cost less than launches
+                if r.get("live") and r.get("source") != "grad"][-COST_WINDOW:]
         if len(live) < MIN_LIVE_FOR_COST:
             return DEFAULT_COST, len(live)
         return min(max(statistics.median(live), 2.0), 30.0), len(live)

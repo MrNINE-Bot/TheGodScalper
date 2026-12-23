@@ -17,6 +17,7 @@ from .safety import SafetyChecker
 from .strategy import entry_signal, exit_signal
 import dataclasses
 
+from . import gradcalls, gradmode
 from .chainfeed import ChainLaunches
 from .journal import TradeJournal
 from .solkeys import b58decode
@@ -98,6 +99,7 @@ class Bot:
         self.reclaim_due = True               # sold something since the last automatic clean-up
         self.reclaim_at = 0.0                 # last clean-up try
         self.reclaim_skip: set[str] = set()   # coins whose account cannot be closed
+        self.grad = gradmode.GradMode(self)   # 🎓 /grad on
         self.tg = self._setup_telegram()
 
     # ------------------------------------------------------------------
@@ -127,6 +129,7 @@ class Bot:
         tg.command("focus")(self._cmd_focus)
         tg.command("degen")(self._cmd_degen)
         tg.command("runner")(self._cmd_runner)
+        tg.command("grad")(self._cmd_grad)
         tg.command("learn")(self._cmd_learn)
         tg.command("kol")(self._cmd_kol)
         tg.command("xtrend")(lambda _: self.xtrend_text())
@@ -252,6 +255,19 @@ class Bot:
                 "runners in their first minutes (many real buyers, small dev buy, dev not "
                 "dumping, no snipers).",
                 [[("🏃 Turn ON", "/runner on"), ("🧊 Turn OFF", "/runner off")]])
+
+    def _cmd_grad(self, arg: str):
+        a = arg.strip().lower()
+        if a in ("on", "1", "yes"):
+            with self.lock:
+                msg = self.settings.mode_on("grad")
+            log.warning("GRADUATION mode enabled via telegram")
+            self.wake.set()
+            return f"{msg}\n\n{self.grad.lock_text()}"
+        if a in ("off", "0", "no"):
+            with self.lock:
+                return self.settings.mode_off("grad")
+        return self.grad.text(), [[("🎓 Turn ON", "/grad on"), ("🧊 Turn OFF", "/grad off")]]
 
     # ---- KOL copy mode ----
     def _load_kols(self) -> dict[str, str]:
@@ -539,10 +555,11 @@ class Bot:
 
     def _pos_pnl(self, pos: Position) -> tuple[float, float] | None:
         snap = self.last_snaps.get(pos.token)
-        if not snap or snap.price_native <= 0:
+        price = (pos.source == gradmode.SOURCE and self.grad.price(pos.token)) or (
+            snap.price_native if snap else 0)
+        if price <= 0:
             return None
-        value = pos.amount * snap.price_native
-        return value, (snap.price_native / pos.entry_price - 1) * 100
+        return pos.amount * price, (price / pos.entry_price - 1) * 100
 
     def status_text(self) -> str:
         with self.lock:
@@ -568,8 +585,11 @@ class Bot:
                   if self.settings.runner or self.cfg.runner.learn_always else []),
                 *([self.xfeed.status(), self.calls.status()]
                   if self.cfg.scan.x_mode != "off" else []),
-                f"Focus: {self.settings.focus_title()} | TP +{self.cfg.risk.take_profit_pct:g}% "
-                f"SL -{self.cfg.risk.stop_loss_pct:g}% | size {self.cfg.risk.position_size_sol:g} SOL",
+                *([self.grad.status()] if self.settings.grad else []),
+                f"Focus: {self.settings.focus_title()} | "
+                + (gradmode.PLAN if self.settings.grad else
+                   f"TP +{self.cfg.risk.take_profit_pct:g}% SL -{self.cfg.risk.stop_loss_pct:g}%")
+                + f" | size {self.cfg.risk.position_size_sol:g} SOL",
             ]
         if positions:
             lines += ["", self.positions_text()]
@@ -648,6 +668,7 @@ class Bot:
         self.calls.stop()
         self.chain.stop()
         self.learner.stop()
+        self.grad.stop()
 
     def _stop(self, *_):
         log.info("shutdown requested (open positions are kept and resumed next run)")
@@ -672,7 +693,8 @@ class Bot:
             self.launches.start()
         else:
             self.launches.stop()
-        runner = self.settings.runner
+        runner, grad = self.settings.runner, self.settings.grad
+        self.grad.run(grad)
         if runner or self.cfg.runner.learn_always or self.cfg.kol.enabled:
             self.chain.start()
             self.learner.start()
@@ -680,7 +702,7 @@ class Bot:
             self.chain.stop()
             self.learner.stop()
         momentum = runner and self.cfg.runner.momentum
-        if not self.close_all_requested and (momentum or not runner):
+        if not self.close_all_requested and (momentum or not (runner or grad)):
             if self.cfg.scan.use_pumpportal and not runner:
                 launch_mints = self.launches.to_check()
             candidates = self.dex.discover_tokens()
@@ -704,7 +726,7 @@ class Bot:
                     if momentum and candidates:
                         self.look_for_entries(candidates, snaps, scan=preset_scan(self.cfg, "momentum"),
                                               exits=momentum_exits(self.cfg), source="momentum")
-                else:
+                elif not grad:                     # graduation mode buys from its own thread
                     self.look_for_entries(candidates, snaps)
             self._reclaim_deposits()
         s = self.pf.stats()
@@ -732,7 +754,13 @@ class Bot:
                 continue
             snap = snaps.get(token)
             curve = curves.get(token)
-            if curve and not curve.complete and curve.price_sol > 0:
+            graduated = pos.source == gradmode.SOURCE
+            chain_price = self.grad.price(token) if graduated else None
+            if chain_price and not force_reason:
+                continue                            # graduation mode watches it twice a second
+            if chain_price:
+                price = chain_price
+            elif curve and not curve.complete and curve.price_sol > 0:
                 price = curve.price_sol             # exact, real-time on-chain price
             elif snap and snap.price_native > 0:
                 price = snap.price_native
@@ -756,7 +784,8 @@ class Bot:
                                           f"graduation ({pnl:+.1f}%)")
             if not sell:
                 continue
-            fill = self.exec.sell(token, pos.amount, pos.raw_amount, price)
+            fill = self.exec.sell(token, pos.amount, pos.raw_amount, price,
+                                  *([self._grad_fee(price)] if graduated else []))
             if not fill.ok and fill.error == "no token balance":
                 with self.lock:
                     self.pf.positions.pop(token, None)
@@ -916,14 +945,15 @@ class Bot:
              feats: list | None = None, kols: list | None = None,
              exits: dict | None = None, source: str = "") -> bool:
         r = dataclasses.replace(self.cfg.risk, **exits) if exits else self.cfg.risk
-        safe, sreason = self.safety.is_safe(token)
+        grad = source == gradmode.SOURCE      # no time for RugCheck, and pump.fun made the pool itself
+        safe, sreason = (True, gradmode.SAFE) if grad else self.safety.is_safe(token)
         if not safe:
             log.info("unsafe %s: %s", symbol, sreason)
             self.pf.last_exit[token] = time.time()          # cooldown: don't re-check
             if self.cfg.telegram.notify_rejections:
                 self.notify(f"🚫 Skipped {_dex_link(token, symbol)}: {esc(sreason)}")
             return False
-        fill = self.exec.buy(token, r.position_size_sol, price)
+        fill = self.exec.buy(token, r.position_size_sol, price, *([self._grad_fee(price)] if grad else []))
         if not fill.ok:
             log.error("BUY %s failed: %s", symbol, fill.error)
             self.notify(f"⚠️ BUY {_dex_link(token, symbol)} failed: {esc(fill.error)}")
@@ -947,20 +977,27 @@ class Bot:
         log.info("BUY  %-10s %.4f SOL @ %.3e | %s | %s | %s",
                  symbol, fill.sol, fill.price, why, sreason, token)
         text = (f"🛒 <b>BUY {_dex_link(token, symbol)}</b>  {fill.sol:.4f} SOL\n"
-                f"{esc(why)}\nRugCheck: {esc(sreason)}\n"
-                f"TP +{r.take_profit_pct:.0f}% | SL -{r.stop_loss_pct:.0f}% | "
-                f"cash left {self.pf.cash_sol:.4f} SOL" + self._sig_line(fill.sig))
+                f"{esc(why)}\n{'Safety' if grad else 'RugCheck'}: {esc(sreason)}\n"
+                + (gradmode.PLAN.capitalize() if grad else
+                   f"TP +{r.take_profit_pct:.0f}% | SL -{r.stop_loss_pct:.0f}%")
+                + f" | cash left {self.pf.cash_sol:.4f} SOL" + self._sig_line(fill.sig))
         try:                                                  # thesis + copy-ready post, same message
             from .thesis import build
             private, post = build(symbol, token, why, sreason, r,
                                   source or ("kol" if kols else "runner" if feats is not None else ""),
                                   self.cfg.execution.mode)
-            text += ("\n\n" + private + "\n\n📋 <b>Copy to post yourself</b> (tap to copy):\n"
-                     f"<code>{esc(post)}</code>")
+            text += "\n\n" + private
+            if post:
+                text += f"\n\n📋 <b>Copy to post yourself</b> (tap to copy):\n<code>{esc(post)}</code>"
         except Exception as e:
             log.warning("thesis: %s", e)
         self.notify(text)
         return True
+
+    @staticmethod
+    def _grad_fee(price: float) -> float:
+        """What one side of a swap on a graduated coin costs (PumpSwap's fee + slippage); paper trades."""
+        return gradcalls.fee(price * 1e9) + gradcalls.EXTRA
 
     @staticmethod
     def _sig_line(sig: str) -> str:

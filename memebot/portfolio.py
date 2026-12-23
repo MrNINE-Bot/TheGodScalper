@@ -19,7 +19,7 @@ class Position:
     peak_price: float
     raw_amount: int = 0       # base units (live mode)
     exits: dict = field(default_factory=dict)   # own exit rules (RiskConfig fields), e.g. momentum trades
-    source: str = ""          # "runner", "momentum", "kol" or "" (scanner)
+    source: str = ""          # "runner", "momentum", "kol", "grad" or "" (scanner)
 
 
 @dataclass
