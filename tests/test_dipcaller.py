@@ -1,8 +1,13 @@
 import base64
+import json
 import struct
+from pathlib import Path
+
+import pytest
 
 from memebot.solkeys import b58decode
-from memebot.dipcaller import BUY, CREATE_POOL, SELL, WSOL, DipCaller
+from memebot.dipcaller import (BUY, CREATE_POOL, SELL, WSOL, DipCaller, after_trade,
+                               virtual_quote)
 
 POOL = b58decode("3LTrpBmaGjDb7vZp3LTrpBmaGjDb7vZp3LTrpBmaGjD")[:32].ljust(32, b"\1")
 MINT = bytes(range(1, 33))
@@ -20,19 +25,29 @@ def create_event(pb, pq):
     return bytes(b)
 
 
-def trade_event(buy, mcap, liq_sol, sol, user):
-    """Event whose reserves AFTER the trade give this market cap (SOL) and pool size."""
+VIRTUAL = int(17.58e9)          # what boosted graduated coins carry on top of the pool's own SOL
+
+
+def trade_event(buy, mcap, liq_sol, sol, user, virtual=VIRTUAL):
+    """Event (real on-chain layout) whose reserves AFTER the trade give this market cap and pool size."""
     pq_after = int(liq_sol * 1e9)
-    pb_after = int(pq_after * 1e6 / mcap)
+    pb_after = int((pq_after + virtual) * 1e6 / mcap)
     q = int(sol * 1e9)
     amt = 10_000
     pb, pq = (pb_after + amt, pq_after - q) if buy else (pb_after - amt, pq_after + q)
-    b = bytearray(184)
+    ix = b"buy"
+    b = bytearray(512 if buy else 449)
     b[:8] = BUY if buy else SELL
     struct.pack_into("<Q", b, 16, amt)
     struct.pack_into("<QQQ", b, 48, pb, pq, q)
+    struct.pack_into("<Q", b, 104, q)
     b[120:152] = POOL
     b[152:184] = bytes([user]) * 32
+    if buy:
+        struct.pack_into("<I", b, 401, len(ix))
+        b[405:405 + len(ix)] = ix
+    at = 405 + len(ix) + 32 if buy else 392
+    b[at:at + 16] = virtual.to_bytes(16, "little", signed=True)
     return bytes(b)
 
 
@@ -133,3 +148,40 @@ def test_fake_volume_is_ignored(tmp_path):
     dc.check(now)
     assert not sent
     assert dc.why_not(p, now) == "fake volume"
+
+
+PAIRS = json.loads((Path(__file__).parent / "pumpswap_events.json").read_text())
+
+
+@pytest.mark.parametrize("kind", sorted(PAIRS))
+def test_price_matches_the_chain(kind):
+    """Real back-to-back swaps in the same pool: the pool we compute after the first one must be
+    exactly the pool the second one starts from, and it must reproduce the second one's size."""
+    first, second = (base64.b64decode(x) for x in PAIRS[kind])
+    tokens, eff, _ = after_trade(first, first[:8] == BUY)
+    buy = second[:8] == BUY
+    pb, pq = struct.unpack_from("<QQ", second, 48)
+    v = virtual_quote(second, buy)
+    assert v > 10e9                                      # leaving this out is the bug this guards
+    assert tokens == pb and abs(eff - (pq + v)) <= 2     # lamports
+    amt, gross = struct.unpack_from("<Q", second, 16)[0], struct.unpack_from("<Q", second, 64)[0]
+    want = amt * (pq + v) / (pb - amt if buy else pb + amt)
+    without = amt * pq / (pb - amt if buy else pb + amt)
+    assert abs(want / gross - 1) < 0.013                 # some buys report the size with ~1.2% fees
+    assert abs(want / gross - 1) < abs(without / gross - 1)
+
+
+def test_old_short_events_still_work():
+    b = bytearray(trade_event(False, 500, 85, 1, 1, virtual=0)[:200])
+    assert virtual_quote(bytes(b), False) == 0 and virtual_quote(bytes(b), True) == 0
+
+
+def test_calls_with_the_old_wrong_prices_are_not_counted(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    old = dict(mint="M", pool="P", t=1.0, price=100.0, dip=40.0, hi=130.0, lo=90.0, outcome="win")
+    path.write_text(json.dumps(old) + "\n" + json.dumps(dict(old, t=2.0, pv=2, outcome="loss")) + "\n")
+    dc = DipCaller(send=lambda m: None, calls_path=str(path))
+    assert dc.stats_line() == "0 wins / 1 losses / 0 flat from 1 scored calls"
+    pools = tmp_path / "pools.json"
+    pools.write_text(json.dumps([{"pool": "P", "mint": "M", "created": 0, "mcap0": 1, "trades": []}]))
+    assert not DipCaller(send=lambda m: None, calls_path=None, pools_path=str(pools)).pools

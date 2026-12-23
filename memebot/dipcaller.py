@@ -35,9 +35,39 @@ CALLS_FILE = "dipcalls.jsonl"
 POOLS_FILE = "dipcaller_pools.json"   # watched coins, so a restart keeps them
 
 
+PRICE_VERSION = 2                      # 2 = prices include virtual_quote_reserves (see below)
+
+
 def b58(b: bytes) -> str:
     from .solkeys import b58encode
     return b58encode(b)
+
+
+def virtual_quote(b: bytes, buy: bool) -> int:
+    """The signed `virtual_quote_reserves` of a PumpSwap Buy/SellEvent, in lamports.
+
+    PumpSwap prices every swap against (SOL in the pool + this amount), not against the SOL in
+    the pool alone. On graduated coins it is about +17.6 SOL, so leaving it out makes dips and
+    bounces look much bigger than they are. Older, shorter events don't have it: 0."""
+    o = 392
+    if buy:                            # BuyEvent has a variable-length string before it
+        if len(b) < 405:
+            return 0
+        o = 405 + struct.unpack_from("<I", b, 401)[0] + 32
+    if len(b) < o + 16:
+        return 0
+    v = int.from_bytes(b[o:o + 16], "little", signed=True)
+    return v if abs(v) < 10 ** 15 else 0
+
+
+def after_trade(b: bytes, buy: bool) -> tuple[int, int, int]:
+    """(tokens in the pool, SOL that sets the price, SOL really in the pool) right after the trade
+    in a PumpSwap Buy/SellEvent. Matches the next trade's starting reserves exactly."""
+    amt = struct.unpack_from("<Q", b, 16)[0]
+    pb, pq = struct.unpack_from("<QQ", b, 48)
+    moved = struct.unpack_from("<Q", b, 104)[0]       # SOL that entered / left the pool, after fees
+    sign = 1 if buy else -1
+    return pb - sign * amt, pq + virtual_quote(b, buy) + sign * moved, pq + sign * moved
 
 
 @dataclass
@@ -102,6 +132,7 @@ class Call:
     p60: float | None = None
     outcome: str = ""            # "win" (+20% before -20%), "loss", "flat" after 60 min
     sent15: bool = False
+    pv: int = 1                  # price version: 1 = old calls measured with wrong prices
 
     def chg(self, p: float) -> float:
         return (p / self.price - 1) * 100 if self.price else 0.0
@@ -129,20 +160,29 @@ class DipCaller:
     def _load(self):
         if not self.calls_path or not Path(self.calls_path).exists():
             return
-        byid = {}
+        byid, old = {}, set()
         for line in Path(self.calls_path).read_text(encoding="utf-8").splitlines():
             try:
-                d = json.loads(line)
-                byid[(d["mint"], d["t"])] = Call(**d)
+                c = Call(**json.loads(line))
             except Exception:
                 continue
+            if c.pv < PRICE_VERSION:
+                old.add((c.mint, c.t))
+            else:
+                byid[(c.mint, c.t)] = c
+        if old:
+            log.info("%d older calls are not counted: their prices were measured wrong", len(old))
         self.calls = sorted(byid.values(), key=lambda c: c.t)
 
     def _load_pools(self):
         if not self.pools_path or not Path(self.pools_path).exists():
             return
         try:
-            for d in json.loads(Path(self.pools_path).read_text(encoding="utf-8")):
+            data = json.loads(Path(self.pools_path).read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("pv") != PRICE_VERSION:
+                log.info("watched coins from an older version had wrong prices: starting a fresh list")
+                return
+            for d in data["pools"]:
                 d["trades"] = deque((tuple(x) for x in d["trades"]), maxlen=3000)
                 p = Pool(**d)
                 self.pools[p.pool] = p
@@ -156,7 +196,7 @@ class DipCaller:
         with self.lock:
             data = [dict(dataclasses.asdict(p), trades=list(p.trades)) for p in self.pools.values()]
         tmp = self.pools_path + ".tmp"
-        Path(tmp).write_text(json.dumps(data), encoding="utf-8")
+        Path(tmp).write_text(json.dumps({"pv": PRICE_VERSION, "pools": data}), encoding="utf-8")
         os.replace(tmp, self.pools_path)
 
     def _save(self, c: Call):
@@ -183,13 +223,12 @@ class DipCaller:
         p = self.pools.get(b58(b[120:152]))
         if not p:
             return
-        amt = struct.unpack_from("<Q", b, 16)[0]
-        pb, pq, q = struct.unpack_from("<QQQ", b, 48)
-        pb, pq = (pb - amt, pq + q) if buy else (pb + amt, pq - q)   # reserves after this trade
-        if pb <= 0 or pq <= 0:
+        q = struct.unpack_from("<Q", b, 64)[0]
+        pb, eff, pq = after_trade(b, buy)
+        if pb <= 0 or eff <= 0:
             return
         with self.lock:
-            p.price, p.liq = pq / pb * 1e6, pq / 1e9
+            p.price, p.liq = eff / pb * 1e6, pq / 1e9
             p.trades.append((now, q / 1e9, buy, b58(b[152:184])))
             if p.price > p.peak:
                 p.peak, p.peak_t, p.low_since_peak = p.price, now, p.price
@@ -283,7 +322,7 @@ class DipCaller:
                 name = ""
         dip = (1 - p.price / p.peak) * 100
         c = Call(mint=p.mint, pool=p.pool, t=now, price=p.price, dip=round(dip, 1), name=name,
-                 hi=p.price, lo=p.price)
+                 hi=p.price, lo=p.price, pv=PRICE_VERSION)
         self.calls.append(c)
         self._save(c)
         f = self.flow(p, now)
