@@ -217,7 +217,7 @@ def test_a_cut_stream_comes_straight_back(monkeypatch):
         def wait(self, s):
             waits.append(s)
     monkeypatch.setattr(time, "time", lambda: now[0])
-    monkeypatch.setattr(websocket, "create_connection", lambda url, timeout: Ws())
+    monkeypatch.setattr(websocket, "create_connection", lambda url, **kw: Ws())
     dc = DipCaller(calls_path=None)
     dc.stream("wss://example", Stop())
     assert waits == [0.2, 3] and not dc.feed_ok and dc.down_since == 1121     # down since the second cut

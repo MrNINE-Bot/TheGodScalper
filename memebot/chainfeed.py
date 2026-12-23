@@ -452,7 +452,7 @@ class ChainLaunches:
         while not self._stop.is_set():
             ws = None
             try:
-                ws = websocket.create_connection(self.rpc.url, timeout=30)
+                ws = websocket.create_connection(self.rpc.url, timeout=30, skip_utf8_validation=True)
                 ws.send(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "logsSubscribe",
                                     "params": [{"mentions": [PUMP_PROGRAM]},
                                                {"commitment": "confirmed"}]}))

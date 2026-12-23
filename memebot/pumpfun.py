@@ -142,7 +142,7 @@ class PumpLaunches:
         while not self._stop.is_set():
             ws = None
             try:
-                ws = websocket.create_connection(PUMPPORTAL_WS, timeout=30)
+                ws = websocket.create_connection(PUMPPORTAL_WS, timeout=30, skip_utf8_validation=True)
                 ws.send(json.dumps({"method": "subscribeNewToken"}))
                 self.connected, backoff = True, 5
                 log.info("pumpportal: listening for new pump.fun launches")

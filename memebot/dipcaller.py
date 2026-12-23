@@ -483,7 +483,8 @@ class DipCaller:
         while not stop.is_set():
             ws = None
             try:
-                ws = websocket.create_connection(rpc.url, timeout=30)
+                # checking the text byte by byte (pure Python) took 95% of the feed's CPU time
+                ws = websocket.create_connection(rpc.url, timeout=30, skip_utf8_validation=True)
                 ws.send(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "logsSubscribe",
                                     "params": [{"mentions": [PROG]}, {"commitment": "confirmed"}]}))
                 ack = json.loads(ws.recv())

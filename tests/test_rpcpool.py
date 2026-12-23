@@ -64,7 +64,7 @@ def test_dip_caller_falls_back_when_helius_rate_limits(monkeypatch):
         def close(self):
             pass
 
-    def connect(url, timeout=30):
+    def connect(url, **options):
         used.append(url)
         if "helius" in url:
             raise Exception("Handshake status 429 Too Many Requests")
@@ -100,7 +100,7 @@ def test_memebot_chain_feed_falls_back(monkeypatch, tmp_path):
         def close(self):
             pass
 
-    def connect(url, timeout=30):
+    def connect(url, **options):
         used.append(url)
         if "helius" in url:
             raise Exception("Handshake status 429 Too Many Requests")
