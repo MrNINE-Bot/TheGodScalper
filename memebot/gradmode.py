@@ -228,7 +228,8 @@ class GradMode:
         f = self.feed
         rpc = getattr(f, "rpc", None)
         state = "connecting" if f is None or not f.feed_ok else (
-            "watching graduations" + (f" via {host(rpc.url)} (backup)" if rpc and rpc.on_fallback else ""))
+            f"watching graduations, {f.delay:.0f} s behind the chain"
+            + (f" via {host(rpc.url)} (backup)" if rpc and rpc.on_fallback else ""))
         return f"🎓 {state} | {self.card.stats_line()}"
 
     def text(self) -> str:

@@ -38,6 +38,7 @@ CALLS_FILE = "dipcalls.jsonl"
 POOLS_FILE = "dipcaller_pools.json"   # watched coins, so a restart keeps them
 
 
+SLOT_S, SLOW_S = 0.22, 3               # seconds per block; a feed this far behind gets replaced
 PRICE_VERSION = 2                      # 2 = prices include virtual_quote_reserves (see below)
 
 
@@ -159,6 +160,9 @@ class DipCaller:
         self.last_gap = 0.0           # when the feed last dropped or came back
         self.down_since = 0.0         # 0 = connected (or not started yet)
         self.gaps = deque(maxlen=50)  # (from, to) times the feed was down: those trades were missed
+        self.slot = 0                 # block of the latest message
+        self.delay = 0.0              # seconds the feed runs behind the chain
+        self.slow = False             # True: leave this connection for a fresh one
         self.drops = deque(maxlen=50)
         self.pools_path = pools_path
         self._saved_at = 0.0
@@ -436,7 +440,7 @@ class DipCaller:
             via = f" via {host(rpc.url)}" + (" (backup: your RPC timed out)" if rpc.on_fallback else "")
         g = self.grads
         return (f"<b>🔎 Dip caller</b> {'⏸ paused' if self.paused else '▶️ watching'}\n"
-                f"Chain feed: {'ok' if self.feed_ok else 'connecting'}{via}"
+                f"Chain feed: {f'ok, {self.delay:.0f} s behind the chain' if self.feed_ok else 'connecting'}{via}"
                 f"{f', {drops} drops in 5 min' if drops else ''}\n"
                 f"Graduated coins watched: {n}\n"
                 f"Graduation calls: {'on' if g and g.on else 'off'} | dip calls: {'on' if self.dips_on else 'off'}\n"
@@ -482,6 +486,7 @@ class DipCaller:
         from .rpcpool import WsFailover, host
         rpc = WsFailover(url)          # your RPC first; the public one when it times out / 429s
         self.rpc = rpc
+        threading.Thread(target=self._watch_delay, args=(stop,), daemon=True).start()
         while not stop.is_set():
             ws = None
             try:
@@ -494,11 +499,14 @@ class DipCaller:
                     raise RuntimeError(ack["error"].get("message", "logsSubscribe refused"))
                 self.gaps.append((self.down_since, time.time()))       # the first one: everything before now
                 self.feed_ok, self.last_gap, self.down_since = True, time.time(), 0.0
+                self.slot, self.slow = 0, False
                 log.info("chain feed: watching PumpSwap via %s", host(rpc.url))
-                while not stop.is_set() and not rpc.time_to_go_back():
-                    v = json.loads(ws.recv())["params"]["result"]["value"]
+                while not stop.is_set() and not self.slow and not rpc.time_to_go_back():
+                    r = json.loads(ws.recv())["params"]["result"]
+                    self.slot, v = r.get("context", {}).get("slot", 0), r["value"]
                     if not v.get("err"):
                         self.handle_logs(v.get("logs") or [], time.time())
+                self.down_since = time.time()                          # leaving on purpose
             except Exception as e:
                 # the free public RPC cuts every stream about once every 2 minutes: come straight back
                 worked = self.feed_ok and time.time() - self.last_gap > 15
@@ -510,9 +518,28 @@ class DipCaller:
                 stop.wait(wait)
             finally:
                 try:
-                    ws and ws.close()
+                    ws and ws.close(timeout=0)                         # don't wait for a goodbye
                 except Exception:
                     pass
+
+    def _watch_delay(self, stop: threading.Event, every: float = 10):
+        """Some connections of free RPCs run 3-7 s behind the chain, a fresh one usually about 1 s."""
+        from .rpcpool import newest_slot
+        late, last_swap = 0, 0.0
+        while not stop.wait(every):
+            slot = self.slot
+            if not self.feed_ok or not slot:
+                late = 0
+                continue
+            try:
+                self.delay = max(0.0, (newest_slot() - slot) * SLOT_S)
+            except Exception:
+                continue
+            late = late + 1 if self.delay > SLOW_S else 0
+            if late >= 2 and time.time() - last_swap > 120:
+                log.info("chain feed runs %.0f s behind: switching to a fresh connection", self.delay)
+                self.slow, late, last_swap = True, 0, time.time()
+
 
 def esc(s) -> str:
     import html

@@ -23,6 +23,14 @@ def host(url: str) -> str:
     return urlparse(url).hostname or "?"
 
 
+def newest_slot() -> int:
+    """The newest block the free public node knows. All providers follow the same chain."""
+    import requests
+    r = requests.post(PUBLIC_WS.replace("wss://", "https://"), timeout=5, json={
+        "jsonrpc": "2.0", "id": 1, "method": "getSlot", "params": [{"commitment": "processed"}]})
+    return r.json()["result"]
+
+
 def is_overload(err: Exception | str) -> bool:
     s = f"{type(err).__name__} {err}".lower() if isinstance(err, Exception) else str(err).lower()
     return any(k in s for k in ("429", "too many requests", "rate limit", "timed out", "timeout",

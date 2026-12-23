@@ -1,6 +1,8 @@
 import base64
 import json
 import struct
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -189,7 +191,6 @@ def test_calls_with_the_old_wrong_prices_are_not_counted(tmp_path):
 
 def test_a_cut_stream_comes_straight_back(monkeypatch):
     """The free public RPC cuts a stream every couple of minutes; a dead one is not hammered."""
-    import time
     import websocket
     now, waits = [1000.0], []
 
@@ -218,6 +219,71 @@ def test_a_cut_stream_comes_straight_back(monkeypatch):
             waits.append(s)
     monkeypatch.setattr(time, "time", lambda: now[0])
     monkeypatch.setattr(websocket, "create_connection", lambda url, **kw: Ws())
+    monkeypatch.setattr(DipCaller, "_watch_delay", lambda self, stop: None)
     dc = DipCaller(calls_path=None)
     dc.stream("wss://example", Stop())
     assert waits == [0.2, 3] and not dc.feed_ok and dc.down_since == 1121     # down since the second cut
+
+
+def test_a_feed_that_runs_late_is_replaced(monkeypatch):
+    """Two late checks in a row ask for a fresh connection; at most one swap every 2 minutes."""
+    from memebot import rpcpool
+    now, newest, slow = [1000.0], [1003], []
+
+    class Stop:
+        def __init__(self, checks):
+            self.left = checks
+
+        def wait(self, s):
+            now[0] += s
+            slow.append(dc.slow)
+            self.left -= 1
+            return self.left < 0
+    monkeypatch.setattr(time, "time", lambda: now[0])
+    monkeypatch.setattr(rpcpool, "newest_slot", lambda: newest[0])
+    dc = DipCaller(calls_path=None)
+    dc.feed_ok, dc.slot = True, 1000
+    dc._watch_delay(Stop(5))
+    assert not dc.slow and dc.delay == pytest.approx(0.66)                    # 3 blocks: normal
+    newest[0] = 1030
+    dc._watch_delay(Stop(1))
+    assert not dc.slow and dc.delay == pytest.approx(6.6)                     # once can be a hiccup
+    slow.clear()
+    dc._watch_delay(Stop(3))
+    assert slow == [False, False, True, True]
+
+
+def test_swapping_a_late_feed_is_quick_and_counts_as_no_drop(monkeypatch):
+    import websocket
+    made = []
+
+    class Ws:
+        def __init__(self):
+            self.n = 0
+
+        def send(self, _):
+            pass
+
+        def recv(self):
+            self.n += 1
+            if self.n == 1:
+                return '{"result": 1}'
+            if len(made) == 2:
+                stop.set()
+            dc.slow = len(made) == 1                      # the first connection turns out to be late
+            return '{"params": {"result": {"context": {"slot": 77}, "value": {"err": null, "logs": []}}}}'
+
+        def close(self, timeout=3):
+            assert timeout == 0                           # no waiting for the server's goodbye
+
+    def connect(url, **options):
+        made.append(url)
+        return Ws()
+    stop = threading.Event()
+    monkeypatch.setattr(websocket, "create_connection", connect)
+    monkeypatch.setattr(DipCaller, "_watch_delay", lambda self, stop: None)
+    dc = DipCaller(calls_path=None)
+    t = time.time()
+    dc.stream("wss://example", stop)
+    assert len(made) == 2 and dc.slot == 77 and not dc.drops and time.time() - t < 1
+    assert len(dc.gaps) == 2 and dc.gaps[0][0] == 0.0 and dc.gaps[1][1] - dc.gaps[1][0] < 1
