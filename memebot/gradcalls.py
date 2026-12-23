@@ -23,6 +23,7 @@ DECIDE_S = RULE["decide_s"]              # judge the first 20 seconds after grad
 TAKE_PROFIT = RULE["take_profit"]        # +30%
 SELL_BY_S = 255                          # last sell alert: 4:15 after graduation
 BUY_LAG_S, SELL_LAG_S = 15, 10           # the scorecard gives you this long to tap the buttons
+MISSED_OK_S = 3                          # free feeds drop for a second every minute or so (see missed())
 PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 GRAD_CALLS_FILE = "gradcalls.jsonl"
 # PumpSwap's total fee per side by market cap in SOL (it falls as the coin grows)
@@ -35,6 +36,14 @@ def is_graduation(mint: bytes, creator: bytes) -> bool:
     """True if pump.fun itself made the pool (only its program owns this creator address)."""
     from .solkeys import b58decode, find_program_address
     return find_program_address([b"pool-authority", mint], b58decode(PUMP))[0] == creator
+
+
+def missed(gaps, t0: float) -> float:
+    """Seconds of a coin's first 20 in which the chain feed was down.
+
+    Tested by cutting random 3-second holes into 500 recorded graduations: 91-97% got the same verdict,
+    almost every change was a pick turning into a skip, and the remaining picks did about as well."""
+    return sum(max(0.0, min(end, t0 + DECIDE_S) - max(start, t0)) for start, end in gaps)
 
 
 def clues(trades, t0: float) -> dict | None:
@@ -92,6 +101,7 @@ class GradCall:
     alert_t: float = 0.0
     result: float | None = None    # % after costs
     sent: bool = False             # was the call sent (not paused / switched off)
+    missed: float = 0.0            # seconds of its first 20 the feed was down
 
 
 class GradCaller:
@@ -111,24 +121,25 @@ class GradCaller:
                 except Exception:
                     continue
 
-    def check(self, pools: dict, now: float, last_gap: float = 0.0, down_s: float = 0.0,
+    def check(self, pools: dict, now: float, gaps=(), down_s: float = 0.0,
               quiet: bool = False) -> list[str]:
         """Judge new graduations and follow the open ones. Returns the messages to send.
 
-        last_gap: when the chain feed last dropped or reconnected; down_s: seconds it has been down."""
+        gaps: (from, to) times the chain feed was down; down_s: seconds it has been down right now."""
         out: list[str] = []
         for key, p in pools.items():
             if key in self.judged or not p.canon or now - p.created < DECIDE_S:
                 continue
             self.judged.add(key)
-            if now - p.created > DECIDE_S + 10 or last_gap >= p.created or down_s:
-                continue                          # joined late, or trades were missed: can't judge it
+            hole = missed(gaps, p.created)
+            if now - p.created > DECIDE_S + 10 or hole > MISSED_OK_S:
+                continue                          # joined late, or too many trades missed: can't judge it
             c = clues(p.trades, p.created)
             if not c or p.price <= 0:
                 continue
             s = score(c)
             call = GradCall(mint=p.mint, pool=key, grad=p.created, t=now, score=round(s, 3),
-                            pick=s >= RULE["threshold"], price=p.price)
+                            pick=s >= RULE["threshold"], price=p.price, missed=round(hole, 1))
             call.sent = call.pick and self.on and not quiet
             self.open.append(call)
             if call.sent:

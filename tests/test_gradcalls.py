@@ -76,20 +76,27 @@ def test_weak_coins_are_skipped_but_followed_for_comparison():
 
 
 def test_nothing_is_judged_on_incomplete_trades():
-    for kw in ({"last_gap": T0 + 5}, {"down_s": 2.0}):                           # the feed missed trades
-        g = GradCaller(None)
-        assert run(g, pool(STRONG), {}, **kw) == [] and not g.done
+    for gaps in ([(T0 + 5, T0 + 9)], [(0.0, T0 + 4)], [(T0 + 2, T0 + 4), (T0 + 18, T0 + 30)]):
+        g = GradCaller(None)                                                     # the feed missed too much
+        assert run(g, pool(STRONG), {}, gaps=gaps) == [] and not g.done
     g = GradCaller(None)                                                         # the bot joined too late
     assert run(g, pool(STRONG), {}, start=DECIDE_S + 11) == [] and not g.done
     g = GradCaller(None)                                                         # not made by pump.fun
     assert run(g, pool(STRONG, canon=False), {}) == [] and not g.done
 
 
+def test_a_short_feed_drop_does_not_cost_the_coin():
+    g = GradCaller(None)
+    gaps = [(0.0, T0 - 50), (T0 + 6, T0 + 7.2), (T0 + 19, T0 + 20.4), (T0 + 90, T0 + 95)]
+    assert len(run(g, pool(STRONG), {60: 450, 200: 400}, gaps=gaps)) == 3        # called, alerted, scored
+    assert g.done[0].missed == 2.2                                               # noted in the scorecard file
+
+
 def test_feed_drop_during_a_call():
     g, p = GradCaller(None), pool(STRONG)
     assert len(g.check({p.pool: p}, T0 + DECIDE_S)) == 1
-    assert g.check({p.pool: p}, T0 + 40, last_gap=T0 + 38, down_s=2) == []       # a hiccup: keep following
-    out = g.check({p.pool: p}, T0 + 60, last_gap=T0 + 38, down_s=22)
+    assert g.check({p.pool: p}, T0 + 40, gaps=[(T0 + 38, T0 + 40)], down_s=2) == []    # a hiccup: go on
+    out = g.check({p.pool: p}, T0 + 60, gaps=[(T0 + 38, T0 + 60)], down_s=22)
     assert len(out) == 1 and "SELL NOW" in out[0] and "feed dropped" in out[0]
     assert not g.open and not g.done                                             # not in the scorecard
 

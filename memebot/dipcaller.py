@@ -157,7 +157,8 @@ class DipCaller:
         self.lock = threading.RLock()
         self.feed_ok = False
         self.last_gap = 0.0           # when the feed last dropped or came back
-        self.down_since = 0.0         # 0 = connected
+        self.down_since = 0.0         # 0 = connected (or not started yet)
+        self.gaps = deque(maxlen=50)  # (from, to) times the feed was down: those trades were missed
         self.drops = deque(maxlen=50)
         self.pools_path = pools_path
         self._saved_at = 0.0
@@ -330,7 +331,8 @@ class DipCaller:
             return
         now = now or time.time()
         with self.lock:
-            out = self.grads.check(self.pools, now, self.last_gap,
+            gaps = [*self.gaps, (self.down_since, now)] if self.down_since else list(self.gaps)
+            out = self.grads.check(self.pools, now, gaps,
                                    now - self.down_since if self.down_since else 0.0, self.paused)
         for text in out:
             self.send(text)
@@ -490,6 +492,7 @@ class DipCaller:
                 ack = json.loads(ws.recv())
                 if "error" in ack:
                     raise RuntimeError(ack["error"].get("message", "logsSubscribe refused"))
+                self.gaps.append((self.down_since, time.time()))       # the first one: everything before now
                 self.feed_ok, self.last_gap, self.down_since = True, time.time(), 0.0
                 log.info("chain feed: watching PumpSwap via %s", host(rpc.url))
                 while not stop.is_set() and not rpc.time_to_go_back():
