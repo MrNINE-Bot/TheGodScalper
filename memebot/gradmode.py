@@ -1,8 +1,9 @@
 """🎓 Graduation mode (/grad): the bot trades the graduation-call rule (gradcalls.py) by itself.
 
-Speed is the point. On 510 recorded graduations (Dec 11-23, 2026) the same 104 picks averaged +8%
-after fees at human speed (buy 15 s after the call, sell 10 s after the alert) and +11% at bot speed
-(3 s and 2 s): some of these coins lose 90% in a single second, so every second held counts.
+A call only works if you act within seconds, day and night, so the bot does it. Replayed through this
+code, 104 picks out of 510 recorded graduations (Dec 11-23, 2026) averaged +11% after fees at bot
+speed (buy 3 s after the pick, sell 2 s after the trigger) against +10% at human speed (15 s and
+10 s), and 6% of them lost more than half against 9%.
 
 That is a test on past coins, not proof. So in live mode it only practises, without spending SOL,
 until 100 finished practice calls average clearly more than zero (or you /set gradlive 1 yourself).

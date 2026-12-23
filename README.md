@@ -48,7 +48,7 @@ Coins come from DexScreener plus GeckoTerminal new/trending pools.
 
 ### 🎓 Graduation mode (`/grad on`, `/grad off`)
 **The only strategy here with a positive test so far, and it still has to prove itself on new coins.**
-It trades the dip caller's [graduation calls](#-graduation-calls) by itself, because speed matters:
+It trades the dip caller's [graduation calls](#-graduation-calls) by itself, within seconds, day and night:
 - 20 seconds after a coin moves from pump.fun to PumpSwap, it scores the demand on six clues (many
   different buyers, few tiny or bot-sized trades, no single big buyer) and buys about the best fifth:
   2-3 coins an hour.
@@ -63,9 +63,9 @@ The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all 
 
 | Speed | Average | Won | Lost more than half |
 |---|---|---|---|
-| You, tapping (buy 15 s after the call, sell 10 s after the alert) | +8% (±3) | 73% | 9% |
+| You, tapping (buy 15 s after the call, sell 10 s after the alert) | +10% (±3) | 75% | 9% |
 | The bot (3 s and 2 s) | **+11%** (±3) | 76% | 6% |
-| Coins it skipped, at bot speed | -1% | | |
+| Coins it skipped | -1% to -3% | | |
 
 The rule was built on these coins, so expect less on new ones. `/grad` shows the score on new coins.
 
