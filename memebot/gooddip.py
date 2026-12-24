@@ -68,6 +68,8 @@ RULE = Rule()
 TESTED = {0: "74 calls like this since 2020: +4.2% on average, 69 of 100 won, the worst lost 16%.",
           1: "48 calls like this since 2020: +6.7% on average, 69 of 100 won, the worst lost 9%."}
 WEAK = "The rule was found by looking at those same years, so practice first."
+WAIT_IN_DOLLARS = ("Money that waits is safer in dollars (USDC) than in SOL until then: since August 2021, SOL lost "
+                   "about 30% a year in falling markets and gained about 55% a year in rising ones.")
 
 
 class Coin:
@@ -160,9 +162,9 @@ class KuCoin:
                     self.spread[c] = max(0.0, (sell - buy) / 2 / px)
         return out
 
-    def candles(self, coin: str, kind: str, start: float, now: float) -> list:
-        """[[unix seconds, open, close, dollars]], oldest first; kind: 1day or 1hour."""
-        q = self.ask(self.SPOT + "/market/candles", symbol=f"{coin}-USDT", type=kind, startAt=int(start),
+    def candles(self, coin: str, kind: str, start: float, now: float, tries: int = 5) -> list:
+        """[[unix seconds, open, close, dollars]], oldest first; kind: 1day, 1hour or 1min."""
+        q = self.ask(self.SPOT + "/market/candles", tries, symbol=f"{coin}-USDT", type=kind, startAt=int(start),
                      endAt=int(now))
         return sorted([int(x[0]), float(x[1]), float(x[2]), float(x[6])] for x in q or [])
 
@@ -411,7 +413,7 @@ class GoodDips:
                     "bounced, so I call them. That's rare: /gooddip shows how close one is.")
         return (f"🌧 <b>Good dips: better not now</b>\nBitcoin is {-above:.0%} below its average price of the last "
                 f"200 days ({usd(line)}). In such falling markets even good-looking dips lost money in tests, so I "
-                "don't call any. I'll tell you when that changes. More: /gooddip")
+                f"don't call any. {WAIT_IN_DOLLARS}\nI'll tell you when that changes. More: /gooddip")
 
     def too_late(self, steps: list, t: float, up: dict, dipped: list) -> str:
         self.past.append(dict(steps=steps, t=t, missed=True))
@@ -494,7 +496,8 @@ class GoodDips:
             need, above = max(RULE.least, math.ceil(RULE.steps[0] * len(up))), self.above(now, px)
             lines = [head + (f"🌤 Rising market: Bitcoin is {above:.0%} above its 200-day average." if above >= 0 else
                              f"🌧 Falling market: Bitcoin is {-above:.0%} below its 200-day average. No calls until "
-                             f"it's above {usd(self.line(now))}, because dips lost money in such markets."),
+                             f"it's above {usd(self.line(now))}, because dips lost money in such markets. "
+                             + WAIT_IN_DOLLARS),
                      f"Now {len(up)} coin{'s rise' if len(up) != 1 else ' rises'} strongly, {len(dipped)} of them "
                      "dropped hard in the last 24 hours." + (f" A call needs {need}." if above >= 0 else "")]
             if up:

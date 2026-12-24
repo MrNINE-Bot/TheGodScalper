@@ -26,21 +26,41 @@ Each strategy's own rules, replayed on recorded coins (December 2026), after fee
 margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
 shows the same results next to each choice.
 
-**What did hold up, over years of data:** two slower ideas with bigger coins. Both run in the
+**What did hold up, over years of data:** three slower ideas with bigger coins. All run in the
 [dip caller](#-dip-caller-separate-alert-only-bot), with practice money:
+- 💥 [Crash calls](#-crash-calls): when Bitcoin, ETH and SOL crash together within hours, in a rising market, buy SOL
+  and sell it 4 hours later. About +4% per call after costs, 3 out of 4 won, about 5 times a year.
 - 🟢 [Good dips](#-good-dips-calls-for-bigger-coins): when many strong coins fall hard at once in a rising market,
   buy them and sell 3 days later. About +4% to +7% per call after costs, 7 out of 10 won, but only 5 to 18 times a
   year, and never while the market is falling.
 - 📈 [Trend accounts](#-trend-accounts-practice-money): follow the trends of big coins, once a day.
+
+💵 **All three wait in dollars while the whole market falls** (Bitcoin below its average price of the last 200 days),
+and that alone makes a big difference. Keep money that waits in USDC then, not in SOL. $100 became, in tests:
+
+| | Always held | Held only in rising markets, dollars in falling ones | Held only in falling markets |
+|---|---|---|---|
+| SOL, since August 2021 | $166, worst drop -96% | **$1,049**, worst drop -65% | $15 |
+| ETH, since July 2016 | $13,513, worst drop -94% | **$63,532**, worst drop -70% | $20 |
+| BTC, since July 2016 | $6,905, worst drop -84% | **$11,358**, worst drop -65% | $56 |
+
+It isn't magic: the difference comes from the long falls of 2018, 2022 and 2026, it switched about 8 times a year,
+and often a little too late. In 2023 and 2024 just holding made more. Averages of 50 to 300 days gave the same
+picture.
 
 Also tried and dropped:
 - buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the hour)
 - buying slow climbers just before they graduate (about 0%, ±6)
 - buying dips in older pump.fun coins (the bounce only just covers the fees)
 - buying one bigger coin after a hard drop (a coin toss, unless many others drop at the same time)
-- buying whenever the whole market crashes (about 0% in rising markets, and a loss in falling ones: from 2017 to
-  2020 only 1 in 5 of those won)
+- buying a day after the whole market fell hard (about 0% in rising markets, and a loss in falling ones: from 2017
+  to 2020 only 1 in 5 of those won). Within minutes of a sudden crash it's different: [crash calls](#-crash-calls)
+- buying smaller market dips within hours (they made nothing in 2025; all of the gain came from the hard ones)
+- deep buy orders far below the price (they earned on the same days as the good dips, otherwise a coin toss)
 - the good-dip rule on 4 to 8 hours instead of a day, for more calls (the bounce is too small for the costs)
+- trading by the time of day, breakouts, and following trends every few hours (good for years, gone in 2025 and 2026)
+- betting on falling prices of BTC, ETH and SOL (+0.5% a year, worst drop -60%)
+- dips in stock indexes (Nasdaq-100 since 1986: about +2% a year)
 - holding memecoins only while they rise (+9% a year, no better than luck)
 - collecting pump.fun's holder rewards: a few fast bots with 2+ SOL per coin earned from it, until others
   started taking a share of their payouts on Dec 23, 2026. Buying ahead of those bots lost about 3%
@@ -49,6 +69,8 @@ Also tried and dropped:
   position: the fees only just cover the losses)
 - holding only SOL, while it is above its 50-day average (since 2024 -10%, against -42% for just holding
   it: a brake, not a money maker)
+- buying just before a coin graduates (new coins: -1% to +2%, ±5), or looking at who holds its supply by then (no
+  clue in it, 305 coins)
 - relaunches of the same coin, stop losses of 10-50% on graduated coins, and "smart" early buyers
 
 ## Quick start
@@ -505,9 +527,68 @@ The same kind of coins bought at random moments in rising markets made nothing (
 Commands: `/gooddip`, `/gooddip off`, `/gooddip on`, `/gooddip reset 500` (start again with 500 dollars).
 Without Telegram: `python -m memebot.gooddip`. The account is saved in `good_dips.json`.
 
+## 💥 Crash calls
+**When Bitcoin, ETH and SOL crash together within a few hours, many traders are forced to sell at any price. In a rising
+market the price usually springs back within 4 hours.** The [dip caller](#-dip-caller-separate-alert-only-bot) checks
+the three coins once a minute (KuCoin's free prices):
+
+1. 📉 **Is it a crash?** All three together, on average: a fall of 10 times their usual hourly move within 1 hour, or
+   about 11 times within 2 hours, or 14 times within 4 hours. Right now that would be about -8% in one hour. One coin
+   that falls alone doesn't count.
+2. 🌤 **Is the market rising?** Only while Bitcoin is above its average price of the last 200 days. Then it says
+   **buy SOL now**. In a falling market it shows the crash only to watch.
+3. ⏰ **4 hours later** it tells you to **sell**.
+
+**Have dollars (USDC) ready in your wallet and be quick:** the bounce starts within minutes. SOL can be swapped at any
+hour, and the swap itself costs almost nothing (about 0.02% there and back for $1,000).
+
+Tested on KuCoin's 1-minute prices since July 2019, 0.3% cost per call. SOL's prices start in August 2021, before that
+the test bought ETH:
+
+| Year | Calls | Bought 1 minute after the call | 5 minutes after | 20 minutes after |
+|---|---|---|---|---|
+| 2019 (from July) | 2 | -1.3% | +1.4% | -0.1% |
+| 2020 | 8 | +2.2% | +0.3% | -0.2% |
+| 2021 | 10 | +9.3% | +9.3% | +9.5% |
+| 2022 | none (falling market) | | | |
+| 2023 | 9 | +3.2% | +2.7% | +0.9% |
+| 2024 | 5 | +9.4% | +4.7% | +5.4% |
+| 2025 | 2 | +3.8% | +6.9% | +2.7% |
+| 2026 | 2 | +1.5% | -0.4% | -0.3% |
+| **All** | **38** | **+5.1%, 82% won** | **+4.2%, 74% won** | **+3.5%, 63% won** |
+| All the money in each call | | +28% a year | +22% a year | +17% a year |
+
+SOL bought at random moments in rising markets lost 0.2% in 4 hours, which is just the cost.
+
+**Why trust it more than the other ideas?**
+- **Every coin did it.** The same 38 calls, 5 minutes late: ETH +2.8%, SOL +3.6%, XRP +4.1%, LINK +5.0%, ADA +5.2%,
+  AVAX +5.3%, DOGE +7.1%.
+- **A second exchange agrees.** At the same moments since 2021, Coinbase's prices gave SOL +2.1% where KuCoin's gave
+  +2.7% (rising and falling markets together, 39 calls). In the latest crashes, the big SOL pool on Solana had the same
+  prices within half a percent.
+- **It doesn't hang on the exact settings.** 15 other versions (1, 2, 4 or 8 hours, other limits, one coin instead of
+  three) made +2.3% to +6.9%, and selling after 1, 2, 8, 12, 24 or 72 hours was positive too. If you miss the time to
+  sell, later that day was about as good.
+- **The deeper the crash, the stronger the bounce:** 30% beyond the limit, +7.5% and 17 of 19 won.
+
+**What to expect**
+- **It's rare:** about 5 calls a year, none in 2022, at any hour of the day or night.
+- **It often gets worse first.** In 1 of 5 crashes it fell another 8% or more after the call, once 24%. Stop-losses of
+  3% to 8% took away almost the whole gain, so only use money that can sit through that, and never borrowed money.
+- **In falling markets it made about nothing:** 18 crashes, +0.6% on average over 7 coins, half of them won. SOL alone
+  made +2% (15 crashes, 8 won), which may well be luck. So these are only shown and scored, to see whether it holds up.
+- **The tests are kinder than real life.** I found the rule by looking at these same years, 2021 did a good part of
+  the work, and 38 calls are not many. It's frozen in `memebot/crash.py` since December 24, 2026. Only calls after
+  that day count as proof.
+
+A practice account of $1,000 follows every call: `/crash` shows it, and how close the next one is.
+Commands: `/crash`, `/crash off`, `/crash on`, `/crash reset 500` (start again with 500 dollars).
+Without Telegram: `python -m memebot.crash`. The account is saved in `crash_calls.json`.
+
 ## 📉 Dip caller (separate alert-only bot)
 A second, separate Telegram bot that **only sends alerts, it never buys or sells**.
-- 🟢 [Good dips](#-good-dips-calls-for-bigger-coins) in bigger coins: rare, and the best tested calls here
+- 💥 [Crash calls](#-crash-calls) and 🟢 [good dips](#-good-dips-calls-for-bigger-coins): rare, and the best tested
+  calls here
 - 🎓 Graduation calls and 📉 small-coin dips: pump.fun coins **after they graduate to PumpSwap** (straight from
   the chain, free RPC). Tests: about zero, or a loss
 - 📈 The practice [trend accounts](#-trend-accounts-practice-money), one message a day
@@ -577,7 +658,7 @@ common on the free Helius plan when both bots share one key), or drops 3 times i
 both bots switch by themselves to the free public Solana RPC and try yours again after
 10 min. `/status` shows which one is in use ("via ... (backup)").
 
-Commands: `/status`, `/gooddip`, `/trend`, `/grads`, `/dips`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
+Commands: `/status`, `/crash`, `/gooddip`, `/trend`, `/grads`, `/dips`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 
 ## 🧠 Thesis on every buy
@@ -617,7 +698,7 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `reclaim.py` | closes empty token accounts, returns their deposits |
 | `gradmode.py`, `gradcalls.py` | graduation mode and the rule it trades |
 | `dipcaller.py` | the separate alert-only bot |
-| `gooddip.py`, `trend.py` | good-dip calls and trend accounts (practice money) |
+| `crash.py`, `gooddip.py`, `trend.py` | crash calls, good-dip calls and trend accounts (practice money) |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
 | `telegram.py` | alerts + remote commands |
 | `bot.py` | main loop |
