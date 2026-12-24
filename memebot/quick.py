@@ -7,10 +7,12 @@ the next hour or two (README, "Quick crashes"). Once a minute, on KuCoin's free 
 1. How far is the price below its highest price of the last 60 minutes, measured in the usual hourly move of that
    coin in the last 30 days? 10 usual moves or more = a quick crash. It must also be 3 usual moves below the
    middle price of that hour, so that one wrong price before a normal one is no crash.
-2. Buy with a quarter of the money. If the price is 14 and then 18 usual moves below that high within the next
+2. Bitcoin must be falling with it: 3 of its own usual moves or more below its high of that hour. A coin that
+   crashes alone often has a reason (a hack, a big owner who sells everything), and didn't come back in tests.
+3. Buy with a quarter of the money. If the price is 14 and then 18 usual moves below that high within the next
    60 minutes, buy another quarter each time: the deeper the crash, the more came back in tests.
-3. Sell all of it 90 minutes after the first call, whatever the price is then.
-4. In rising and in falling markets. That's the difference to the crash calls (crash.py), which need three coins at
+4. Sell all of it 90 minutes after the first call, whatever the price is then.
+5. In rising and in falling markets. That's the difference to the crash calls (crash.py), which need three coins at
    once and a rising market. If one of those is open when the 90 minutes are over, the coin is sold with it.
 
 The practice account pays real prices: Jupiter's offer for the same swap on Solana at that moment. It buys only if
@@ -59,6 +61,7 @@ class Rule:
     steps: tuple = (10.0, 14.0, 18.0)   # usual hourly moves below the high: buy at each of them
     back: int = 60                  # minutes in which that high was
     middle: float = 3.0             # so many usual moves below the middle price of that hour, too
+    bitcoin: float = 3.0            # so many of its own usual moves Bitcoin must be below its high of that hour
     usual: int = 720                # hours for the usual hourly move
     hold: int = 90                  # minutes from the first call to the sale
     more: int = 60                  # minutes from the first call in which it buys more
@@ -103,7 +106,7 @@ class QuickCrashes(Caller):
                  swaps: Swaps | None = None, crash=None):
         self.swaps, self.crash = swaps or Swaps(), crash     # crash: the crash calls running next to this one
         self.checked = 0                                 # the last minute that was looked at
-        super().__init__(send, path, api, RULE, (*COINS, "BTC"), RULE.back)      # Bitcoin shows the market
+        super().__init__(send, path, api, RULE, (*COINS, "BTC"), RULE.back)
 
     def new_account(self, usd_: float):
         self.on = True
@@ -131,7 +134,7 @@ class QuickCrashes(Caller):
         with ThreadPoolExecutor(5) as pool:
             trouble = dict(zip(self.coins, pool.map(one, self.coins)))
         fresh = [c for c in COINS if not trouble[c]]
-        if not fresh or "BTC" not in self.now:
+        if not fresh or trouble["BTC"]:                  # without Bitcoin's prices there is nothing to decide
             raise ConnectionError(next(filter(None, trouble.values())))
         return fresh
 
@@ -162,8 +165,9 @@ class QuickCrashes(Caller):
             sold = self.sell(now, above)
             for m in range(min(self.first(c, minute) for c in fresh), minute + 1):
                 t, seen = (m + 1) * 60.0, []             # the moment this minute was over
+                market = self.depth("BTC", m)
                 for c in fresh:
-                    if m < self.first(c, minute):
+                    if m < self.first(c, minute) or not market or market[0] < RULE.bitcoin:
                         continue
                     if x := self.lots.get(c):
                         deep = (x["high"] - self.close[c][m]) / x["usual"]
@@ -321,9 +325,12 @@ class QuickCrashes(Caller):
                 out.append("Start with /quick on." if not self.on else f"No fresh prices ({self.problem}). It keeps "
                            "trying." if self.problem else "Loading prices.")
             else:
-                out += ["How far below its high of the last hour each coin is. 10 = a call:\n"
+                btc = self.depth("BTC", self.checked)
+                out += ["How far below its high of the last hour each coin is. 10 = a call, but only with Bitcoin at "
+                        f"{RULE.bitcoin:.0f} or more:\n"
                         + ", ".join(f"{c} {max(0.0, q[0]):.1f}"
-                                    for c, q in sorted(deep.items(), key=lambda q: -q[1][0])),
+                                    for c, q in sorted(deep.items(), key=lambda q: -q[1][0]))
+                        + (f". Bitcoin {max(0.0, btc[0]):.1f}." if btc else "."),
                         "10 means a fall like " + ", ".join(f"{c} {math.exp(-RULE.steps[0] * q[2]) - 1:.0%}"
                                                             for c, q in deep.items()) + " within an hour."]
             for c, x in self.lots.items():
@@ -345,11 +352,12 @@ def names(coins) -> str:
 
 PARTS = {1: "a quarter", 2: "half", 3: "three quarters"}
 # bought 1 to 10 minutes after the call, never above the limit, 0.2% cost, August 2019 to December 2026
-TESTED = {True: "+5.7% per call on average, 86 of 100 won, the worst lost 11% (167 calls since 2019)",
-          False: "+3.9% per call on average, 67 of 100 won, the worst lost 14% (88 calls since 2019)"}
-DEEPER = "the first purchase made +4% on average, the second +7% and the third +10%"
-ABOUT = ("<b>How it works</b>: once a minute I look at " + names(COINS) + ". When one of them crashes within an hour, I "
-         "call to buy it, and 90 minutes later to sell it. That also worked in falling markets.\n"
+TESTED = {True: "+5.9% per call on average, 88 of 100 won, the worst lost 11% (153 calls since 2019)",
+          False: "+3.9% per call on average, 72 of 100 won, the worst lost 14% (80 calls since 2019)"}
+DEEPER = "the first purchase made +4% on average, the second +7% and the third +9%"
+ABOUT = ("<b>How it works</b>: once a minute I look at " + names(COINS) + ". When one of them crashes within an hour "
+         "while Bitcoin falls, too, I call to buy it, and 90 minutes later to sell it. That also worked in falling "
+         "markets. A coin that crashes alone often doesn't come back.\n"
          "Swap on jup.ag in Manual mode (no fee). The swap button inside the Phantom app takes 0.85% each time.\n"
          "Test results: README, \"Quick crashes\". Stop: /quick off, start again: /quick reset 500")
 

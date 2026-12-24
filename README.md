@@ -28,9 +28,9 @@ shows the same results next to each choice.
 
 **What did hold up, over years of data:** four ideas with bigger coins. All run in the
 [dip caller](#-dip-caller-separate-alert-only-bot), with practice money:
-- ⚡ [Quick crashes](#-quick-crashes): when one big coin crashes within an hour, buy it within minutes and sell it 90
-  minutes later. After costs about +5% per call, 8 out of 10 won, on about 14 days a year. The only idea here that also
-  earned in falling markets (+4%), though not in every one of them.
+- ⚡ [Quick crashes](#-quick-crashes): when a big coin crashes within an hour while Bitcoin falls, too, buy it within
+  minutes and sell it 90 minutes later. After costs about +5% per call, 8 out of 10 won, on about 12 days a year. The
+  only idea here that also earned in falling markets (+4%), though not in every one of them.
 - 💥 [Crash calls](#-crash-calls): when Bitcoin, ETH and SOL crash together within hours, in a rising market, buy SOL
   or the coins that fell hardest, and sell 4 hours later. After costs about +4% per call with SOL (3 of 4 won) and
   +8% with the coins that fell hardest (9 of 10 won), but only about 5 times a year. The rule also passed a test on
@@ -61,8 +61,8 @@ Also tried and dropped:
 - buying dips in older pump.fun coins (the bounce only just covers the fees)
 - buying one bigger coin after it fell hard for a day (a coin toss, unless many others drop at the same time). Within
   an hour it's different: [quick crashes](#-quick-crashes)
-- quick crashes of Solana's memecoins (12 coins: 0% in falling markets, and single calls lost 36%) and of Bitcoin (only
-  +1% on average)
+- quick crashes of Solana's memecoins (12 coins: 0% in falling markets, and single calls lost 36%), of Bitcoin (only +1%
+  on average), and of a coin that crashes alone (0% on average over 687 coins, and up to -74%)
 - waiting until a crashed coin turns around before buying it (every version made less than buying at once)
 - betting markets like Polymarket and Kalshi (the known edges are thin, and they are blocked in many countries)
 - buying a day after the whole market fell hard (about 0% in rising markets, and a loss in falling ones: from 2017
@@ -552,10 +552,10 @@ What these results suggest (with practice money first):
 
 | In tests, after costs | A year | Worst drop | 2019 (half) | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **The plan**, crash calls with SOL | **+67%** | **-16%** | +5% | +110% | +200% | +14% | +98% | +108% | +25% | +18% |
-| The plan, crash calls with the 3 coins that fell hardest | +73% | -16% | +4% | +120% | +203% | +14% | +105% | +121% | +44% | +19% |
+| **The plan**, crash calls with SOL | **+64%** | **-14%** | -10% | +110% | +193% | +15% | +106% | +105% | +26% | +18% |
+| The plan, crash calls with the 3 coins that fell hardest | +71% | -15% | -11% | +120% | +197% | +15% | +117% | +118% | +44% | +19% |
 | The plan without quick crashes | +53% | -15% | -10% | +72% | +192% | 0% | +98% | +92% | +27% | +10% |
-| Only the quick crashes | +39% | -12% | +23% | +75% | +66% | +29% | +31% | +54% | -2% | +23% |
+| Only the quick crashes | +34% | -12% | -7% | +75% | +60% | +30% | +36% | +50% | -1% | +25% |
 | Just holding BTC | +22% | -77% | -34% | +305% | +59% | -64% | +156% | +121% | -6% | -45% |
 
 Good dips were bought an hour after the call, crash calls in two halves, quick crashes 1 to 10 minutes after the call, and
@@ -565,19 +565,21 @@ wild ones (2020, 2021, 2023, 2024) that made most of it, and nobody catches ever
 guide.
 
 ## ⚡ Quick crashes
-**When one big coin crashes within an hour, many traders are forced to sell at any price. Part of the fall usually comes
-back within the next hour or two, in rising markets and often in falling ones, too.** The
+**When a big coin crashes within an hour because the whole market falls, many traders are forced to sell at any price.
+Part of the fall usually comes back within the next hour or two, in rising markets and often in falling ones, too.** The
 [dip caller](#-dip-caller-separate-alert-only-bot) checks eight coins once a minute (KuCoin's free prices): SOL, ETH,
 DOGE, ZEC, NEAR, SUI, PEPE and HYPE. All of them swap cheaply on Solana (at most 0.1% there and back for $1,000).
 
 1. 📉 **Is it a crash?** The coin is 10 times its usual hourly move below its highest price of the last hour. In calm
    times that is about -5%, in wild ones -15% or more. `/quick` shows how close each coin is.
-2. 🛒 **Buy it with a quarter of your dollars**, within minutes, at no more than 1% above the price of the call. If it's
+2. 🌊 **Does Bitcoin fall with it?** By at least 3 of its own usual moves. A coin that crashes alone often has a reason
+   (a hack, a big owner who sells everything), and on average nothing came back.
+3. 🛒 **Buy it with a quarter of your dollars**, within minutes, at no more than 1% above the price of the call. If it's
    dearer, wait up to 10 minutes for that price, then leave it.
-3. ⬇️ **If it falls much deeper** (14, then 18 usual moves) within the next hour, buy another quarter each time. The
+4. ⬇️ **If it falls much deeper** (14, then 18 usual moves) within the next hour, buy another quarter each time. The
    deeper the crash, the more came back.
-4. ⏰ **90 minutes after the first call** it tells you to **sell all of it**, win or lose.
-5. 🧺 At most four quarters at a time, over all coins. If several crash in the same minute, those that fell most go first.
+5. ⏰ **90 minutes after the first call** it tells you to **sell all of it**, win or lose.
+6. 🧺 At most four quarters at a time, over all coins. If several crash in the same minute, those that fell most go first.
 
 **Have dollars (USDC) ready in your wallet, and swap on [jup.ag](https://jup.ag) in
 [Manual mode](https://docs.jup.ag/user-docs/trade/swap/manual-mode), where Jupiter takes no fee.** The swap button inside
@@ -589,45 +591,50 @@ Tested on 1-minute prices since August 2019, bought by hand 1 to 10 minutes afte
 
 | Year | Days with calls | Calls | In rising markets | In falling markets |
 |---|---|---|---|---|
-| 2019 (from August) | 6 | 8 | -5.7% (3 calls) | +10.0% (5) |
+| 2019 (from August) | 5 | 7 | -5.7% (3 calls) | +1.6% (4) |
 | 2020 | 10 | 17 | +6.3% (12) | +13.2% (5) |
-| 2021 | 18 | 32 | +10.2% (32) | none |
-| 2022 | 14 | 36 | none | +3.3% (36) |
-| 2023 | 21 | 58 | +3.0% (55) | -0.2% (3) |
-| 2024 | 14 | 56 | +7.1% (39) | +2.6% (17) |
-| 2025 | 7 | 20 | +3.9% (18) | -2.2% (2) |
-| 2026 | 13 | 28 | +5.6% (8) | +3.3% (20) |
-| **All** | **103** | **255** | **+5.7%, 86% won, worst -11%** | **+3.9%, 67% won, worst -14%** |
+| 2021 | 16 | 30 | +10.2% (30) | none |
+| 2022 | 12 | 32 | none | +3.9% (32) |
+| 2023 | 16 | 51 | +3.4% (48) | +0.1% (3) |
+| 2024 | 11 | 53 | +7.4% (36) | +2.6% (17) |
+| 2025 | 6 | 18 | +3.6% (17) | +1.8% (1) |
+| 2026 | 10 | 25 | +6.4% (7) | +3.6% (18) |
+| **All** | **86** | **233** | **+5.9%, 88% won, worst -11%** | **+3.9%, 72% won, worst -14%** |
 
-Without the three best days it was still +4.3%. All of that in one account made +39% a year, worst drop -12%. By purchase:
-the first made +3.7%, the second +6.7%, the third +9.7%.
+Without the three best days it was still +4.4%. All of that in one account made +34% a year, worst drop -12%. By purchase:
+the first made +3.9%, the second +6.7%, the third +9.2%.
 
-**Why trust it?** I found the rule with SOL and ETH, wrote it down, and then tried it on data it had never seen:
-- **Eight other big coins** (XRP, DOGE, ADA, AVAX, LINK, LTC, BNB, DOT): all eight positive, in rising and in falling
-  markets. Bitcoin came later, and made only +1%.
-- **Six more coins** (ZEC, NEAR, SUI, PEPE, HYPE, TRX), looked at last: +2.6% for the first purchase, +5.2% for the
-  second, +6.8% for the third, in rising and falling markets.
-- **The years before** (Coinbase, 2016 to July 2019, BTC, ETH and LTC): +3.7%, +5.6% and +7.1%.
-- **A second exchange:** the same calls at Coinbase's prices made +2.0%, +3.8% and +5.5%, and every year since 2019 was
-  positive there.
+**Why trust it?** I found the rule with SOL and ETH, wrote it down, and then tried it on data it had never seen (these
+numbers: first, second and third purchase, bought at the moment of the call):
+- **Eight other big coins** (XRP, DOGE, ADA, AVAX, LINK, LTC, BNB, DOT): +2.6%, +5.0%, +7.3%. All eight positive, in
+  rising and in falling markets.
+- **Six more coins** (ZEC, NEAR, SUI, PEPE, HYPE, TRX), looked at last: +2.7%, +5.6%, +6.9%.
+- **The years before** (Coinbase, 2016 to July 2019, ETH and LTC): +6.1%, +9.3%, +12.3%.
+- **A second exchange:** the same calls at Coinbase's prices made +2.3%, +4.3%, +6.0%, and every year but 2025 (-0.3% for
+  the first purchase) was positive there.
 - **Being late costs little:** 3 minutes late it still made +3.9% per call, 5 minutes late +3.7%.
 
 **What to expect**
-- **In the falling market of 2018 and early 2019 it made nothing** (51 purchases, 0% on average). Since then falling markets
-  earned less than rising ones, and only 2 of 3 calls won.
-- **It often gets worse first.** In 1 of 3 calls the coin fell another 5% or more before the sale, in 1 of 6 another 10%. On
-  October 10, 2025, SUI was down another 77% for some minutes (90 minutes after the call: -17%). So never use borrowed
-  money, and no stop-loss: it would sell at the worst moment.
-- **It comes in bunches.** On half of the days there was only one call, on a few about ten. Then the money isn't enough for
-  all of them, and one bad hour hits every quarter at once. In between, months can pass without any call.
+- **In the falling market of 2018 and early 2019 it made nothing** (28 purchases, +0.4% on average). Since then falling
+  markets earned less than rising ones.
+- **It often gets worse first.** In 1 of 3 calls the coin fell another 5% or more before the sale, in 1 of 6 another
+  10%. On October 10, 2025, SUI was down another 77% for some minutes (90 minutes after the call: -17%). So never use
+  borrowed money, and no stop-loss: it would sell at the worst moment.
+- **Don't skip the next call after a loss.** Within a week after a call that lost more than 5%, the next call of the same
+  coin won 14 of 14 times (15 big coins). The panic was only bigger than the first call thought.
+- **A coin can collapse for good.** That Bitcoin must fall, too, would have kept you out of five of the six collapses I
+  checked, but not out of the worst: in FTT's on November 8, 2022, two calls would have lost 47% and 39%. With three
+  quarters of the money in such a coin, that is a third of the account each time. So use only money you can lose.
+- **It comes in bunches.** On half of the days there was only one call, on a few about ten. Then the money isn't enough
+  for all of them, and one bad hour hits every quarter at once. In between, months can pass without any call.
 - **You'll miss some.** In the crashes since August 2026 the pools on Solana stayed close to the exchange (mostly within
   1% at the call and 0.3% at the sale), but within a minute or two many coins had bounced by 3% to 5%. 12 of the 18
   purchases were possible within the 1% limit, and made +4.7% at the pools' own prices. The other six ran away.
 - **All coins but SOL are copies there**, issued by a bridge that could be hacked. SOL, ETH, ZEC and HYPE have big pools.
   DOGE, NEAR, PEPE and above all SUI have small ones, so don't put thousands of dollars into those.
-- **The tests are kinder than real life.** I picked these coins knowing that they are big today, and I left Bitcoin out
-  because it did worst. The rule is frozen in `memebot/quick.py` since December 24, 2026. Only calls after that day count
-  as proof.
+- **The tests are kinder than real life.** I picked these coins knowing that they are big today, left Bitcoin out because
+  it did worst, and added the second step last. The rule is frozen in `memebot/quick.py` since December 24, 2026. Only
+  calls after that day count as proof.
 
 The practice account ($1,000) pays real prices: Jupiter's offer for the same swap at that moment. When a
 [crash call](#-crash-calls) is open after the 90 minutes, it tells you to keep the coin and sell it with that call. That

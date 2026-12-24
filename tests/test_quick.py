@@ -25,6 +25,7 @@ class Prices:
 
     def __init__(self, btc=50_000.0):
         self.now, self.down, self.btc, self.wrong = 0.0, set(), btc, {}     # btc: its price on all days before
+        self.no_days = False
 
     def at(self, c, m):
         return self.wrong.get((c, m - CALL), price(c, min(m - CALL, 199)))
@@ -35,7 +36,7 @@ class Prices:
         return {c: (self.at(c, int(self.now // 60) - 1),) * 2 for c in (*Q.COINS, "BTC")}
 
     def candles(self, c, kind, start, now, tries=5):
-        if c in self.down:
+        if c in self.down or kind == "1day" and self.no_days:
             raise ConnectionError("KuCoin: HTTP 503")
         now = min(now, self.now)
         if kind == "1day":
@@ -173,6 +174,29 @@ def test_bitcoin_itself_is_not_called(world):
     assert calls.depth("BTC", CALL)[0] > 10 and "BTC" not in calls.last
 
 
+def test_a_coin_that_crashes_alone_is_not_called(world):
+    calls, api, at = world
+    api.wrong = {("BTC", k): price("BTC", -100) for k in range(-90, 100)}                # Bitcoin doesn't move
+    assert not any(at(k) for k in range(-15, 40)) and calls.lots == {} and calls.last == {}
+    assert "Bitcoin 0.0." in calls.status()
+
+
+def test_called_as_soon_as_bitcoin_falls_too(world):
+    calls, api, at = world
+    api.wrong = {("BTC", k): price("BTC", -100) for k in range(-90, 5)}
+    heard = {k: t for k in range(-15, 6) if (t := at(k))}
+    assert list(heard) == [5] and "buy SOL and DOGE now" in heard[5][0]
+    assert {c: x["t"] for c, x in calls.lots.items()} == dict(SOL=SEEN + 300, DOGE=SEEN + 300)
+
+
+def test_no_more_buys_when_bitcoin_has_recovered(world):
+    calls, api, at = world
+    at(-15)
+    assert at(0)
+    api.wrong = {("BTC", k): price("BTC", -100) for k in range(1, 60)}
+    assert at(1) == at(6) == at(20) == [] and len(calls.lots["SOL"]["px"]) == 1
+
+
 def test_solana_too_expensive_first(world):
     calls, api, at = world
     calls.swaps.dearer = dict(SOL=0.5)
@@ -279,19 +303,29 @@ def test_no_connection_changes_nothing(world):
 
 def test_a_coin_without_prices_does_not_stop_the_others(world):
     calls, api, at = world
-    at(-14)                                              # the day changes on the way: yesterday's average is fine, too
-    api.down = {"SOL", "BTC"}
+    at(-14)
+    api.down = {"SOL"}
     assert at(0) == [] and "buy DOGE now" in at(1)[0] and calls.minute["SOL"] == CALL - 14
     api.down = set()
     assert "buy SOL now" in at(2)[0]
 
 
-def test_no_check_without_bitcoins_price(world):
+def test_no_check_without_bitcoins_prices(world):
     calls, api, at = world
+    at(-2)
     api.down = {"BTC"}
     with pytest.raises(ConnectionError, match="503"):
         at(0)
-    assert calls.lots == {}
+    assert calls.lots == {} and calls.minute["SOL"] == CALL - 2
+    api.down = set()
+    assert "buy SOL and DOGE now" in at(1)[0]            # nothing was missed
+
+
+def test_yesterdays_average_is_good_enough(world):
+    calls, api, at = world
+    at(-20)                                              # before midnight
+    api.no_days = True
+    assert "rising markets" in at(0)[0]
 
 
 def test_a_restart_keeps_everything(world, tmp_path):
