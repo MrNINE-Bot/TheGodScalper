@@ -102,6 +102,7 @@ Also tried and dropped:
   pools too small for more than $100), staked SOL (the gap is gone within minutes), dollar coins below a dollar (about
   +1%, and some never came back)
 - stock tokens that fell over the weekend (27 trades on 10 weekends: 70% won, but too few to tell it from luck)
+- coins that pay the most to their holders, compared with what they cost (90 coins, one year: no better than the rest)
 - dips in stock indexes (Nasdaq-100 since 1986: about +2% a year)
 - holding memecoins only while they rise (+9% a year, no better than luck)
 - collecting pump.fun's holder rewards: a few fast bots with 2+ SOL per coin earned from it, until others
@@ -748,9 +749,8 @@ use money you can lose.
 - It always keeps 0.02 SOL for the network fees, if needed from the SOL it bought.
 
 **Good to know:** I could only test the swaps in simulations, not with real money. So do `/test` first, and start small.
-The dip caller announces the same crashes: if you buy those by hand, too, you have the risk twice. When you download a
-new version, wait until the trader holds nothing, close it, and copy `trader.json`, `trader_token.txt`,
-`trader_chat.txt` and `trader_wallet_key.txt` into the new folder.
+The dip caller announces the same crashes: if you buy those by hand, too, you have the risk twice. [Get a new
+version](#get-a-new-version) while the trader holds nothing: it can't sell while its window is closed.
 
 ## 💥 Crash calls
 **When Bitcoin, ETH and SOL crash together within a few hours, many traders are forced to sell at any price. In a rising
@@ -1058,6 +1058,15 @@ Both restart the bot automatically if it crashes or the server reboots.
 
 Keep the computer awake. On Windows: Settings → System → Power → Sleep = **Never**.
 On a Mac: System Settings → Energy → **Prevent automatic sleeping**.
+
+### Get a new version
+1. Close the windows of all bots.
+2. Double-click `update.bat` (Mac, Linux: `python -m memebot.update`). It brings the newest version from GitHub into your
+   folder. **Your tokens, keys, settings and results stay.** What it replaces is kept in `before_update.zip`.
+3. Start your bots again.
+
+No `update.bat` in your folder yet? Do it by hand once: download the ZIP, open it, and copy everything from inside its
+folder `TheGodScalper-main` into your old folder ("Replace the files"). Your own files aren't in the ZIP, so they stay, too.
 
 ## Run on an Android phone (free, no server)
 1. Install **Termux** from F-Droid (the Play Store version is outdated).
