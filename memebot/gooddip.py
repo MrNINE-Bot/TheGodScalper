@@ -42,6 +42,7 @@ LOOK_BACK = 144                 # hours looked at again after the bot was off
 STATE_FILE = "good_dips.json"
 START_USD = 1000.0
 SOL_MINT = "So11111111111111111111111111111111111111112"
+JUPITER = ("https://api.jup.ag", "https://lite-api.jup.ag")      # the second is its old address, as a backup
 
 
 @dataclass(frozen=True)
@@ -191,15 +192,17 @@ def on_solana(prices: dict, session=None, gap: float = 1.1, min_pool: float = 5e
         if c == "SOL":
             out[c] = SOL_MINT
             continue
-        try:
-            time.sleep(gap if k else 0)
-            r = s.get("https://lite-api.jup.ag/tokens/v2/search", params={"query": c}, timeout=15).json()
-            fit = [t for t in r if t.get("isVerified") and str(t.get("symbol", "")).upper().lstrip("$") == c.upper()
-                   and abs((t.get("usdPrice") or 0) / px - 1) < 0.02 and (t.get("liquidity") or 0) >= min_pool]
-            if fit:
-                out[c] = max(fit, key=lambda t: t["liquidity"])["id"]
-        except (requests.RequestException, ValueError, TypeError, AttributeError, KeyError) as e:
-            log.debug("Jupiter search %s: %s", c, e)
+        for host in JUPITER:
+            try:
+                time.sleep(gap if k else 0)
+                r = s.get(host + "/tokens/v2/search", params={"query": c}, timeout=15).json()
+                fit = [t for t in r if t.get("isVerified") and str(t.get("symbol", "")).upper().lstrip("$") == c.upper()
+                       and abs((t.get("usdPrice") or 0) / px - 1) < 0.02 and (t.get("liquidity") or 0) >= min_pool]
+                if fit:
+                    out[c] = max(fit, key=lambda t: t["liquidity"])["id"]
+                break
+            except (requests.RequestException, ValueError, TypeError, AttributeError, KeyError) as e:
+                log.debug("Jupiter search %s: %s", c, e)
     return out
 
 

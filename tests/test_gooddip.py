@@ -381,6 +381,7 @@ def test_solana_addresses_only_for_the_real_coin():
         return {"symbol": symbol, "usdPrice": price, "isVerified": verified, "liquidity": pool, "id": mint}
     s = Answers([token("$WIF", 1.01), token("WIF", 1.0, verified=False, mint="copy")],
                 [token("PEPE", 3.0, mint="another coin")], [token("LINK", 20.0, pool=1e4, mint="no money in it")],
-                {"message": "too many requests"})
-    got = G.on_solana({"WIF": 1.0, "SOL": 60.0, "PEPE": 1.0, "LINK": 20.0, "XRP": 1.0}, session=s, gap=0)
-    assert got == {"WIF": "real", "SOL": G.SOL_MINT}
+                {"message": "too many requests"}, [token("XRP", 1.0, mint="from the other address")],
+                {"message": "too many requests"}, {"message": "too many requests"})
+    got = G.on_solana({"WIF": 1.0, "SOL": 60.0, "PEPE": 1.0, "LINK": 20.0, "XRP": 1.0, "TRX": 1.0}, session=s, gap=0)
+    assert got == {"WIF": "real", "SOL": G.SOL_MINT, "XRP": "from the other address"}

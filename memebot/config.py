@@ -102,7 +102,7 @@ class RiskConfig:
 class ExecConfig:
     mode: str = "paper"                # "paper" or "live"
     rpc_url: str = "https://api.mainnet-beta.solana.com"
-    jupiter_base: str = "https://lite-api.jup.ag/swap/v1"
+    jupiter_base: str = "https://api.jup.ag/swap/v1"      # if it doesn't answer: its old address, see executor.py
     slippage_bps: int = 300
     priority_fee_lamports: int | str = "auto"
     paper_starting_sol: float = 2.0

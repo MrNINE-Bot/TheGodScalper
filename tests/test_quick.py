@@ -399,12 +399,13 @@ def test_the_offers():
 
     class Session:
         def get(self, url, timeout, params):
-            asked.append(params)
+            asked.append(params | {"at": url.split("/")[2]})
             return Answer(answers.pop(0))
     answers = [{"outAmount": "123"}, {"error": "x"}, {"outAmount": "7"}, {}, []]
     s = Q.Swaps(session=Session(), gap=0)
     assert s.offer(Q.USDC, Q.SOL_MINT, 250.7e6) == 123 and asked[0]["amount"] == 250700000
     assert s.offer(Q.USDC, Q.SOL_MINT, 1e6) == 7 and s.offer(Q.USDC, Q.SOL_MINT, 1e6) is None and answers == []
+    assert [q["at"] for q in asked[1:3]] == ["api.jup.ag", "lite-api.jup.ag"]        # the old address as a backup
 
 
 def test_the_rule_is_frozen():

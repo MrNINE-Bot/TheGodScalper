@@ -13,6 +13,7 @@ from .config import ExecConfig
 log = logging.getLogger(__name__)
 SOL_MINT = "So11111111111111111111111111111111111111112"
 LAMPORTS = 1_000_000_000
+JUPITER = ("https://api.jup.ag/swap/v1", "https://lite-api.jup.ag/swap/v1")     # the second one is the old address
 
 
 @dataclass
@@ -108,22 +109,31 @@ class JupiterExecutor:
             time.sleep(2)
         return False
 
+    def _jupiter(self, ask, path: str, **what) -> dict:
+        """An answer of Jupiter. If one address doesn't work (any more), the other is asked. Nothing is sent here."""
+        bases = list(dict.fromkeys((self.cfg.jupiter_base, *JUPITER)))
+        for base in bases:
+            try:
+                r = ask(f"{base}/{path}", timeout=10, **what)
+                r.raise_for_status()
+                return r.json()
+            except (requests.RequestException, ValueError):
+                if base == bases[-1]:
+                    raise
+
     def _swap(self, in_mint: str, out_mint: str, amount_raw: int) -> tuple[dict, str]:
         from .solkeys import sign_transaction
-        q = self.s.get(f"{self.cfg.jupiter_base}/quote", params={
+        quote = self._jupiter(self.s.get, "quote", params={
             "inputMint": in_mint, "outputMint": out_mint, "amount": str(amount_raw),
-            "slippageBps": self.cfg.slippage_bps}, timeout=15)
-        q.raise_for_status()
-        quote = q.json()
-        sw = self.s.post(f"{self.cfg.jupiter_base}/swap", json={
+            "slippageBps": self.cfg.slippage_bps})
+        sw = self._jupiter(self.s.post, "swap", json={
             "quoteResponse": quote,
             "userPublicKey": self.pubkey,
             "wrapAndUnwrapSol": True,
             "dynamicComputeUnitLimit": True,
             "prioritizationFeeLamports": self.cfg.priority_fee_lamports,
-        }, timeout=15)
-        sw.raise_for_status()
-        signed = sign_transaction(base64.b64decode(sw.json()["swapTransaction"]), self.kp)
+        })
+        signed = sign_transaction(base64.b64decode(sw["swapTransaction"]), self.kp)
         sig = self._rpc("sendTransaction", [
             base64.b64encode(signed).decode(),
             {"encoding": "base64", "skipPreflight": False, "maxRetries": 3}])

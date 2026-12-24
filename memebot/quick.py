@@ -33,7 +33,7 @@ from dataclasses import dataclass
 import requests
 
 from .crash import LOOK_BACK, USDC, Caller
-from .gooddip import SOL_MINT, KuCoin, clock, usd
+from .gooddip import JUPITER, SOL_MINT, KuCoin, clock, usd
 from .telegram import plain, swap_link
 from .trend import pct
 
@@ -78,19 +78,19 @@ RULE = Rule()
 
 class Swaps:
     """Jupiter's offers for a swap on Solana: the real price at this moment. It only asks, it never swaps."""
-    URL = "https://lite-api.jup.ag/swap/v1/quote"
+    URLS = tuple(host + "/swap/v1/quote" for host in JUPITER)
 
     def __init__(self, session=None, gap: float = 1.1):
         self.s, self.gap, self.last = session or requests.Session(), gap, 0.0
 
     def offer(self, give: str, get: str, amount: float, tries: int = 2) -> int | None:
         """So much of `get` for this amount of `give`, both in the smallest unit of the coin. None: no answer."""
-        for _ in range(tries):
+        for k in range(tries):
             time.sleep(max(0.0, self.last + self.gap - time.time()))         # about 1 question a second is free
             self.last = time.time()
             try:
-                r = self.s.get(self.URL, timeout=10, params=dict(inputMint=give, outputMint=get, amount=int(amount),
-                                                                 slippageBps=50))
+                r = self.s.get(self.URLS[k % len(self.URLS)], timeout=10,
+                               params=dict(inputMint=give, outputMint=get, amount=int(amount), slippageBps=50))
                 if r.status_code == 200 and (got := int(r.json()["outAmount"])) > 0:
                     return got
             except (requests.RequestException, ValueError, KeyError, TypeError) as e:
