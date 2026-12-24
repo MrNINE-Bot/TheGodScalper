@@ -26,3 +26,7 @@ trend_account.json*
 good_dips.json*
 crash_calls.json*
 quick_calls.json*
+trader.json*
+trader_token.txt
+trader_chat.txt
+trader_wallet_key.txt

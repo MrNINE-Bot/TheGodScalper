@@ -187,3 +187,9 @@ def sign_transaction(raw: bytes, kp: Keypair) -> bytes:
         raise ValueError("transaction has no slot for this signature")
     at = off + 64 * idx
     return raw[:at] + kp.sign(msg) + raw[at + 64:]
+
+
+def signatures(raw: bytes) -> list[str]:
+    """The signatures of a serialized transaction. The first one is its name on the blockchain."""
+    n, at = _shortvec(raw, 0)
+    return [b58encode(raw[at + 64 * k:at + 64 * k + 64]) for k in range(n)]

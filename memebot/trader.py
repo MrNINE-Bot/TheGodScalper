@@ -1,0 +1,734 @@
+"""Crash trader: buys quick crashes and sells them 90 minutes later, all by itself. A program of its own, with a
+Telegram bot and a wallet of its own. It uses practice money until you switch it to real money in Telegram (/live).
+
+    python -m memebot.trader            Windows: start_trader.bat
+
+What it buys, when, and with how much of the money is the rule of the quick crashes (quick.py). How it swaps:
+
+1. Jupiter gives a price. It buys only if that is at most 1% above the exchange price of the call, asks again for
+   up to 10 minutes, and then leaves it.
+2. Practice money: that price counts. Real money: the ready swap is signed here on the PC, and Jupiter sends it.
+3. BEFORE a real swap is sent, its name on the blockchain is written to trader.json. If the answer gets lost (no
+   internet, a power cut), the name is looked up first: done, failed, or too late to be done. Only then it tries again.
+   So it doesn't buy twice, and doesn't forget a coin.
+4. It never uses more than your limit, and stops buying when a quarter of that is lost.
+
+No command can send money out of the wallet: it only swaps dollars (USDC) into the coins of quick.py and back.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import socket
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+from .crash import START_USD, USDC
+from .gooddip import clock, usd
+from .jupiter import NODES, NOT_SENT, Jupiter, SwapError, Wallet
+from .quick import COINS, RULE, QuickCrashes, names
+from .solkeys import load_keypair
+from .telegram import Telegram, esc, plain, swap_link
+from .trend import pct
+
+log = logging.getLogger("trader")
+
+STATE_FILE, KEY_FILE, TOKEN_FILE = "trader.json", "trader_wallet_key.txt", "trader_token.txt"
+
+
+@dataclass(frozen=True)
+class Safety:
+    least: float = 20.0             # dollars of real money it needs at least
+    smallest: float = 2.5           # dollars per purchase: below that the network fees eat too much
+    sol: float = 0.02               # SOL the wallet needs for fees before real money can be switched on
+    floor: int = 10_000_000         # billionths of a SOL: with less, Jupiter takes no swap from the wallet, so coins
+                                    # couldn't be sold any more. That is why the next three exist
+    deposit: int = 2_750_000        # it buys only with this much more. A new coin costs the network's deposit, once
+    share: int = 16                 # one swap may pay at most 1/16 of the SOL above the floor to the network
+    keep: int = 20_000_000          # this much is never sold, not even of the SOL it bought
+    slippage: tuple = (100, 100, 200, 300, 500)     # hundredths of a percent, after 0, 1, 2 ... failed swaps
+    fee: tuple = (0.003, 0.012)     # part of a swap's value it may pay to the network for being quick: at first, and
+                                    # after some failed swaps
+    broken: float = 0.10            # so much cheaper on Solana than on the exchange: the coin itself is broken there
+    fair: tuple = (0.03, 0.10)      # sell at most this far below the exchange price: at first, and after a while
+    patience: int = 300             # seconds until the second one
+    again: int = 12                 # seconds between two tries
+    stop: float = 0.25              # this part of the limit lost since the best moment: no more purchases
+    test: float = 2.0               # dollars of a test swap
+
+
+SAFE = Safety()
+
+
+class Trader(QuickCrashes):
+    """Finds the crashes like QuickCrashes does, once a minute, and swaps every few seconds while there is something
+    to swap. A lot is what it holds of a coin; one that was called with real money stays real until it's sold."""
+    NAME, KEEP = "status", ("on", "live", "limit", "address", "mark", "minute", "last", "usd0", "cash", "lots", "past")
+
+    def __init__(self, send=print, path: str | None = STATE_FILE, api=None, swaps=None, opener=None):
+        self.opener, self.wallet = opener or open_wallet, None
+        self.usdc, self.sol = 0.0, 0                     # in the wallet, as last seen: dollars, billionths of a SOL
+        self.warned = 0.0
+        existed = bool(path) and Path(path).exists()
+        super().__init__(send, path, api, swaps or Jupiter())
+        self.damaged = existed and not Path(path).exists()
+
+    def new_account(self, usd_: float):
+        super().new_account(usd_)
+        self.live, self.limit = False, 0.0               # real money, and how much of it at most
+        self.address = ""                                # the wallet it was switched on for
+        self.mark = 0                                    # the safety stop counts finished calls from here on
+
+    def read(self, x: dict):
+        super().read(x)
+        self.live, self.limit, self.address, self.mark = (bool(x["live"]), float(x["limit"]), str(x["address"]),
+                                                          int(x["mark"]))
+
+    def save(self):
+        """Safe against a power cut: the new file is on the disk before it takes the place of the old one."""
+        if not self.path:
+            return
+        with open(self.path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({k: getattr(self, k) for k in self.KEEP}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        for k in range(6):
+            try:
+                return os.replace(self.path + ".tmp", self.path)
+            except PermissionError:                      # Windows: a virus scanner is reading it
+                if k == 5:
+                    raise
+                time.sleep(0.1 * 2 ** k)
+
+    # ---------- the parts of QuickCrashes that work differently here ----------
+    def call(self, new: dict, above: float) -> str:
+        return ""                                        # messages come with the swaps
+
+    def deeper(self, more: dict) -> str:
+        return ""
+
+    def sell(self, now: float, above: float) -> str:
+        return ""                                        # see trade()
+
+    def buy(self, now: float):
+        pass
+
+    def used(self) -> int:
+        """Parts of the money in use. One that couldn't be spent in time is free again for the next crash."""
+        return sum(x["parts"] + x.get("todo", 0) for x in self.lots.values() if not x.get("test"))
+
+    def worth(self) -> float:
+        """The practice account, its coins at the newest exchange prices."""
+        return self.cash + sum(x["tokens"] / 10 ** COINS[c][1] * self.now.get(c, x["px"][-1])
+                               for c, x in self.lots.items() if not x.get("live"))
+
+    # ---------- swapping ----------
+    def run(self, stop: threading.Event):
+        again = hour = 0.0
+        while not stop.wait(2):
+            now = time.time()
+            if self.on and now % 60 >= 2 and now >= again:
+                try:
+                    self.check(now)
+                except Exception as e:
+                    if not self.problem:
+                        log.warning("no prices: %s: %s, trying again", type(e).__name__, e)
+                    self.problem, again = f"{type(e).__name__}: {e}", now + 20
+            try:
+                self.trade(time.time())
+                if now >= hour:
+                    hour = now + 3600
+                    self.look_around(now)
+            except Exception:
+                log.exception("trading")
+
+    def trade(self, now: float):
+        """Everything that needs a swap now, up to four coins at the same time: in a crash every minute counts."""
+        with self.lock:
+            for x in self.lots.values():
+                x.setdefault("live", self.live)
+            jobs = [(c, x) for c, x in self.lots.items() if now >= x.get("again", 0)
+                    and (x.get("swap") or x.get("todo") or now >= x["due"])]
+        if not jobs:
+            return
+        try:
+            px = {c: p[0] for c, p in self.api.prices(tries=1).items() if c in self.coins}
+            self.now |= px
+        except ConnectionError:                          # then without comparing with the exchange
+            px = {}
+        jobs.sort(key=lambda j: self.now.get(j[0], 0.0) / math.exp(j[1]["high"]))    # the biggest falls first
+        closed = ""
+        if any(x["live"] for _, x in jobs):
+            try:
+                self.look()
+            except SwapError as e:
+                closed = str(e)
+        dollars = self.plan({c: x for c, x in jobs if x.get("todo") and not x.get("swap")})
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda j: self.step(*j, now, dollars.get(j[0], 0.0), px.get(j[0]), closed), jobs))
+
+    def spare(self) -> int:
+        """The SOL it can spend on network fees, in billionths: what is above the floor once the SOL it bought is
+        sold. Of that at least `keep` stays."""
+        x = self.lots.get("SOL", {})
+        held = x["tokens"] if x.get("live") else 0
+        return (max(self.sol - held, SAFE.keep) if held else self.sol) - SAFE.floor
+
+    def plan(self, buying: dict) -> dict:
+        """{coin: how many dollars to buy it with now}: a quarter of the money for each part that was called."""
+        with self.lock:
+            real = [x for x in self.lots.values() if x["live"]]
+            cash, parts = self.cash, RULE.parts - sum(x["parts"] for x in self.lots.values() if not x["live"])
+        left = self.usdc - sum(x["swap"]["give"] / 1e6 for x in real if x.get("swap") and x["swap"]["side"] == "buy")
+        total, sol, out = min(self.limit, self.usdc + sum(x["usd"] for x in real)), self.spare(), {}
+        for c, x in buying.items():
+            n = x["todo"]
+            if x.get("test"):
+                out[c] = SAFE.test
+            elif x["live"]:
+                sol -= SAFE.deposit                      # enough SOL for all of them?
+                out[c] = max(0.0, min(total * n / RULE.parts, left)) if sol >= 0 else 0.0
+                left -= out[c]
+            else:
+                out[c] = cash * n / max(n, parts)
+                cash, parts = cash - out[c], parts - n
+        return out
+
+    def step(self, c: str, x: dict, now: float, dollars: float, px: float | None, closed: str):
+        """The next step of one coin. px: its exchange price of this moment. closed: why the wallet can't be read."""
+        try:
+            if x.get("swap"):
+                self.look_up(c, x, now)
+            elif now >= x["due"]:
+                self.sell_lot(c, x, now, px)
+            else:
+                self.buy_lot(c, x, now, dollars, px, closed)
+        except Exception as e:
+            why = str(e) if isinstance(e, SwapError) else type(e).__name__
+            if not isinstance(e, SwapError):
+                log.exception("%s", c)
+            log.info("%s: not yet, %s", c, why)
+            with self.lock:
+                x["why"], x["again"] = why, now + SAFE.again
+                since = x["swap"]["t"] if x.get("swap") else x["due"]
+                tell = now - since > 120 and now >= x.get("told", 0) + 1800
+                if tell:
+                    x["told"] = now
+            if tell:
+                what = "I have to find out what became of a swap of" if x.get("swap") else "I cannot sell"
+                self.send(f"⚠️ <b>{what} {c}</b>: {esc(why)}. I keep trying."
+                          + (f"\nBy hand: {swap_link(COINS[c][0], USDC)}" if x["live"] else ""))
+
+    def buy_lot(self, c: str, x: dict, now: float, dollars: float, px: float | None, closed: str):
+        mint, digits = COINS[c]
+        if now > x["until"]:
+            with self.lock:
+                x |= dict(todo=0, why=x.get("why") or "there was no time")
+                self.save()
+            what = "🧪 <b>Test failed</b>" if x.get("test") else f"⚪ I didn't buy {'more ' if x['usd'] else ''}{c}"
+            return self.send(f"{what}: {esc(x['why'])}.")
+        if x["live"] and closed:
+            raise SwapError(closed)
+        if x["live"] and self.spare() < SAFE.deposit:
+            raise SwapError(f"only {self.sol / 1e9:.4f} SOL are left in the wallet for the network fees, please send "
+                            "0.05 SOL to it")
+        if dollars < (SAFE.test if x.get("test") else SAFE.smallest):
+            raise SwapError(f"only ${dollars:.2f} are free for it" + (" in the wallet" if x["live"] else ""))
+        q = self.order(x, USDC, mint, int(dollars * 1e6), dollars)
+        price = dollars / (int(q["outAmount"]) / 10 ** digits)
+        if price > x["limit"]:
+            raise SwapError("on Solana it stayed more than 1% above the price of the call")
+        if price < (px or self.now.get(c, 0.0)) * (1 - SAFE.broken):
+            raise SwapError("on Solana it costs much less than on the exchange, so something is wrong with it there")
+        self.swap(c, x, now, q, "buy", x["todo"])
+
+    def sell_lot(self, c: str, x: dict, now: float, px: float | None):
+        mint, digits = COINS[c]
+        amount = x["tokens"]
+        if x["live"] and amount:
+            try:
+                have = self.need_wallet().sol() - SAFE.keep if c == "SOL" else self.need_wallet().coin(mint)
+            except SwapError:                            # no answer: Jupiter will say if it isn't there
+                have = amount - (SAFE.keep - SAFE.floor if c == "SOL" else 0)
+            if have < amount / 2:
+                x["empty"] = x.get("empty", 0) + 1
+                if x["empty"] < 6:                       # don't believe one node at once
+                    raise SwapError(f"the wallet shows less {c} than I bought")
+                amount = 0
+            amount = min(amount, have)
+        if not amount:
+            with self.lock:
+                self.past.append(dict(t=x["t"], coin=c, live=x["live"], missed="gone" if x["tokens"] else "price",
+                                      why=x.get("why", "")))
+                self.lots.pop(c, None)
+                self.save()
+            if x["tokens"]:
+                self.send(f"❔ The {c} I bought isn't in the wallet any more. Did you sell it? I forget about it now.")
+            return
+        q = self.order(x, mint, USDC, amount, x["usd"])
+        fair = amount / 10 ** digits * px if px else 0.0
+        if int(q["outAmount"]) / 1e6 < fair * (1 - SAFE.fair[now - x["due"] > SAFE.patience]) and not x.get("any"):
+            raise SwapError("on Solana I'd get much less for it than its exchange price")
+        self.swap(c, x, now, q, "sell")
+
+    def order(self, x: dict, give: str, get: str, amount: int, dollars: float) -> dict:
+        """Jupiter's price, for real money with the ready swap."""
+        if not x["live"]:
+            return self.swaps.order(give, get, amount)
+        n, sol = x.get("fails", 0), self.now.get("SOL") or 100.0
+        slippage = SAFE.slippage[min(n, len(SAFE.slippage) - 1)] if get == USDC else SAFE.slippage[0]
+        fee = min(2e7, max(3e5, min(SAFE.fee[0] * 2 ** n, SAFE.fee[1]) * dollars / sol * 1e9))
+        fee = max(1e4, min(fee, self.spare() / SAFE.share))
+        return self.swaps.order(give, get, amount, self.need_wallet().address, slippage, int(fee))
+
+    def swap(self, c: str, x: dict, now: float, q: dict, side: str, n: int = 0):
+        """Do it. The name of a real swap is saved first, so that it can be looked up whatever happens then."""
+        give, get = int(q["inAmount"]), int(q["outAmount"])
+        if not x["live"]:
+            return self.book(c, x, side, n, give, get, 0.0)
+        signed, name = self.need_wallet().sign(q["transaction"])
+        fee = sum(int(q.get(k) or 0) for k in ("signatureFeeLamports", "prioritizationFeeLamports"))
+        with self.lock:
+            x["swap"] = dict(side=side, n=n, name=name, last=int(q["lastValidBlockHeight"]), t=now, give=give, get=get,
+                             fee=fee / 1e9 * (self.now.get("SOL") or 100.0))
+            x["again"] = now + 3
+            self.save()
+        log.info("%s %s: sending %s", side, c, name)
+        r = self.swaps.execute(signed, q["requestId"])
+        got = int(r.get("totalOutputAmount") or 0)
+        if r.get("status") == "Success" and got > 0:
+            self.book(c, x, side, n, give, got, x["swap"]["fee"])
+        elif r.get("code") in NOT_SENT and not r.get("signature"):
+            self.undo(c, x, now, NOT_SENT[r["code"]])
+        else:                                            # look_up() finds out
+            log.warning("%s %s: no clear answer: %s", side, c, {k: r.get(k) for k in ("status", "code", "error")})
+
+    def look_up(self, c: str, x: dict, now: float):
+        """What became of a swap without a clear answer."""
+        w, wallet = x["swap"], self.need_wallet()
+        fate = wallet.fate(w["name"], w["last"], now - w["t"] > 3600)
+        if fate == "done":
+            try:
+                got = wallet.change(w["name"], USDC if w["side"] == "sell" else COINS[c][0])
+            except SwapError:
+                if now - w["t"] < 300:
+                    raise
+                got = 0
+            self.book(c, x, w["side"], w["n"], w["give"], got if got > 0 else w["get"], w["fee"])
+        elif fate == "failed":
+            x["fee"] = x.get("fee", 0.0) + w["fee"]      # this one was done, but brought nothing
+            self.undo(c, x, now, "the price moved too fast")
+        elif fate == "gone" and w.get("gone"):           # twice, to be sure
+            self.undo(c, x, now, "the network didn't take the swap in time")
+        else:                                            # it may still be done
+            w["gone"], x["again"] = fate == "gone", now + (6 if fate else 3)
+
+    def undo(self, c: str, x: dict, now: float, why: str):
+        """A swap that surely wasn't done. The next try gets a fresh price."""
+        log.info("%s: the swap wasn't done, %s", c, why)
+        with self.lock:
+            x |= dict(swap=None, fails=x.get("fails", 0) + 1, why=why, again=now + 4)
+            self.save()
+
+    def book(self, c: str, x: dict, side: str, n: int, gave: int, got: int, fee: float):
+        """A swap that was done: what it cost and brought, both in the smallest unit of the coin."""
+        with self.lock:
+            if self.lots.get(c) is not x:                # practice money: /reset came in between
+                return
+            x |= dict(swap=None, fails=0, again=0, fee=x.get("fee", 0.0) + fee)
+            if x["live"] and (side, c) == ("sell", "SOL"):
+                self.sol -= gave                         # spare() must not count it any more. Too low does no harm
+            if side == "buy":
+                x |= dict(usd=x["usd"] + gave / 1e6, tokens=x["tokens"] + got, parts=x["parts"] + n,
+                          todo=max(0, x["todo"] - n))
+                self.cash -= 0 if x["live"] else gave / 1e6
+                text = self.bought(c, x, n, gave / 1e6, gave / 1e6 / (got / 10 ** COINS[c][1]))
+            else:
+                self.cash += 0 if x["live"] else got / 1e6
+                del self.lots[c]
+                text = self.sold(c, x, got / 1e6, got / 1e6 * max(1.0, x["tokens"] / gave))
+            self.save()
+        log.info("%s", plain(text).split("\n")[0])
+        self.send(text)
+
+    # ---------- messages ----------
+    def bought(self, c: str, x: dict, n: int, dollars: float, price: float) -> str:
+        if x.get("test"):
+            x["due"] = 0                                 # sell it right away
+            return f"🧪 Test: bought SOL for ${dollars:.2f} at {usd(price)}. Now I sell it again."
+        k, end, more = x["steps"], x["t"] + RULE.more * 60, ""
+        if k < len(RULE.steps) and self.used() < RULE.parts:
+            more = (f" If it falls below {usd(math.exp(x['high'] - RULE.steps[k] * x['usual']))} until "
+                    f"{clock(end)}, I buy more.")
+        first = x["parts"] == n
+        return (f"{'⚡' if first else '⚡⚡'} <b>{'Bought' if first else 'It fell further: bought more'} {c} for "
+                f"${dollars:,.2f}</b> ({kind(x['live'])})\nAt {usd(price)}, {1 - price / math.exp(x['high']):.1%} "
+                f"below its high of the last hour.{more}\nI sell all of it on {clock(x['due'])}.")
+
+    def sold(self, c: str, x: dict, back: float, whole: float) -> str:
+        """back: dollars. whole: the same with a part it didn't sell (SOL for the fees, or what you sold by hand)."""
+        if x.get("test"):
+            return (f"🧪 <b>Test passed.</b> ${x['usd']:.2f} became SOL and came back as ${back:.2f}. Swaps with "
+                    "real money work.")
+        gain = whole - x["usd"] - x["fee"]
+        self.past.append(dict(t=x["t"], coin=c, live=x["live"], parts=x["parts"], usd=x["usd"], gain=gain,
+                              result=gain / x["usd"]))
+        text = (f"{'✅' if gain > 0 else '❌'} <b>Sold {c} for ${back:,.2f}: {pct(gain / x['usd'])} "
+                f"({dollars_(gain)})</b> ({kind(x['live'])}, after costs)\n{self.results(x['live'])}")
+        if x["live"] and self.on and self.fall() >= SAFE.stop * self.limit:
+            self.halt("the safety stop came first")
+            text += (f"\n\n🛑 <b>Safety stop.</b> {dollars_(-self.fall())} since the best moment, a quarter of the "
+                     "limit. In the tests it was never more than 14%, so I don't buy any more. Please look at it "
+                     "before you send /on.")
+        return text
+
+    def halt(self, why: str):
+        """Buy nothing any more, also not what was called just now."""
+        self.on = False
+        for x in self.lots.values():
+            if x.get("todo"):
+                x |= dict(todo=0, why=why)
+
+    def fall(self) -> float:
+        """How many dollars of real money are lost since the best moment."""
+        total = best = 0.0
+        for p in self.past[self.mark:]:
+            if p.get("live") and "gain" in p:
+                total += p["gain"]
+                best = max(best, total)
+        return best - total
+
+    def results(self, live: bool) -> str:
+        q = [p for p in self.past if "gain" in p and p["live"] == live]
+        won = f"{sum(p['gain'] > 0 for p in q)} of {len(q)} calls won" if q else "no finished call yet"
+        if live:
+            return f"Real money: {dollars_(sum(p['gain'] for p in q))} so far, {won}."
+        v = self.worth()
+        return f"Practice account: ${v:,.2f} ({pct(v / self.usd0 - 1)}), started with ${self.usd0:,.0f}, {won}."
+
+    # ---------- the wallet ----------
+    def need_wallet(self, new: bool = False) -> Wallet:
+        """The wallet with its key. new: read the file again, there may be the key of another wallet in it now."""
+        with self.lock:
+            held = any(x.get("live") and (x["tokens"] or x.get("swap")) for x in self.lots.values())
+            if new and not held:
+                self.wallet = None
+            wallet = self.wallet = self.wallet or self.opener()
+            if self.address and wallet.address != self.address and (held or self.live and not new):
+                self.wallet = None
+                raise SwapError(f"the key in {KEY_FILE} belongs to another wallet than the one "
+                                + ("with the coins I hold" if held else "you switched on. If that's what you want, "
+                                   "send /live with the amount again"))
+        return wallet
+
+    def look(self, new: bool = False) -> str:
+        """Read what is in the wallet. Answers with a line about it."""
+        w = self.need_wallet(new)
+        self.usdc, self.sol = w.coin(USDC) / 1e6, w.sol()
+        return f"👛 Wallet <code>{w.address}</code>: ${self.usdc:,.2f} in USDC and {self.sol / 1e9:.4f} SOL."
+
+    def missing(self, dollars: float) -> str:
+        """What the wallet lacks for swaps with real money."""
+        if self.sol < SAFE.sol * 1e9:
+            return f"⚠️ Send at least {SAFE.sol} SOL to it for the network fees, better 0.05. Then try again."
+        if self.usdc < dollars:
+            return f"⚠️ Send dollars (USDC, on the Solana network) to it, at least ${dollars:.0f}. Then try again."
+        return ""
+
+    # ---------- Telegram ----------
+    def commands(self) -> dict:
+        def careful(do):
+            def answer(arg: str = ""):
+                try:
+                    return do(arg.lower().replace("$", "").replace(",", "").split())
+                except SwapError as e:
+                    return f"⚠️ That doesn't work now: {esc(e)}."
+                except ConnectionError:
+                    return "⚠️ That doesn't work now: the exchange doesn't answer. Please try again in a minute."
+            return answer
+        return {k: careful(do) for k, do in dict(
+            status=lambda a: self.status(), live=self.go_live, practice=self.go_practice, test=self.test,
+            on=self.turn_on, off=self.turn_off, sell=self.sell_all, reset=self.reset, help=lambda a: HELP,
+            start=lambda a: HELP).items()}
+
+    def status(self) -> str:
+        real = [x for x in self.lots.values() if x.get("live")]
+        out = [f"🤖 <b>Crash trader</b> {'▶️ on' if self.on else '⏸ off, buys nothing'}, "
+               + (f"🔴 <b>REAL MONEY</b>, at most ${self.limit:,.0f}" if self.live else "practice money")]
+        if self.live or real:
+            try:
+                out.append(self.look())
+            except SwapError as e:
+                out.append(f"⚠️ Wallet: {esc(e)}.")
+        with self.lock:
+            out += self.near() if self.on else ["Start with /on."]
+            for c, x in self.lots.items():
+                held = x["tokens"] / 10 ** COINS[c][1] * self.now.get(c, x["px"][-1])
+                state = f"bought for ${x['usd']:,.2f}, now worth ${held:,.2f}" if x["usd"] else "not bought"
+                state += f", still buying ({x.get('why', 'just started')})" if x.get("todo") else ""
+                out.append(f"⚡ {c}, called {clock(x['t'])}: {esc(state)} ({kind(x.get('live', self.live))})."
+                           + (f" Sale on {clock(x['due'])}." if x["usd"] and x["due"] else ""))
+            out += ["", self.results(False)] + ([self.results(True)] if self.live or self.address else [])
+            out += [f"• {clock(p['t'])} {p['coin']}: {esc(self.result(p))}" for p in self.past[-6:]]
+        return "\n".join(out) + "\n\n/help shows the commands."
+
+    @staticmethod
+    def result(p: dict) -> str:
+        """What became of a finished call, in a few words."""
+        if "gain" in p:
+            return f"{pct(p['result'])} ({dollars_(p['gain'])}{', real money' if p['live'] else ''})"
+        return {"off": "missed, the program was off", "money": "not bought, all the money was in use",
+                "gone": "it wasn't in the wallet any more"}.get(p["missed"], f"not bought, {p.get('why')}")
+
+    def go_live(self, a: list):
+        try:
+            money = float(a[0]) if a else 0.0
+        except ValueError:
+            money = 0.0
+        if not SAFE.least <= money <= 1e6:
+            return LIVE
+        line = self.look(True)
+        if lack := self.missing(SAFE.least):
+            return f"{line}\n{lack}"
+        if "yes" not in a[1:]:
+            part = min(money, self.usdc) / RULE.parts
+            return (f"🔴 <b>Switch to real money?</b>\n{line}\nI use at most <b>${money:,.0f}</b> of it: up to four "
+                    f"purchases of ${part:,.2f} at a time.\n{RISK}",
+                    [[(f"🔴 Yes, use up to ${money:,.0f}", f"/live {money:g} yes")]])
+        with self.lock:
+            self.live, self.limit, self.address, self.mark = True, money, self.wallet.address, len(self.past)
+            self.turn_on([])
+        return (f"🔴 <b>REAL MONEY is on</b>, at most ${money:,.0f}.\n/test swaps $2 into SOL and back, to see that "
+                "everything works.\n/practice switches back, /off stops buying.")
+
+    def go_practice(self, a: list) -> str:
+        with self.lock:
+            self.live, real = False, {c: x for c, x in self.lots.items() if x.get("live")}
+            for x in real.values():
+                if x.get("todo"):
+                    x |= dict(todo=0, why="you switched to practice money")
+            self.save()
+        return "🟢 Practice money again." + (f" I still sell {names(real)} (real money) on time." if real else "")
+
+    def test(self, a: list):
+        line = self.look(not self.live)
+        if lack := self.missing(SAFE.test):
+            return f"{line}\n{lack}"
+        if "yes" not in a:
+            return (f"🧪 <b>Test with real money?</b>\n{line}\nI swap ${SAFE.test:.0f} into SOL and back at once. That "
+                    "costs a few cents and shows that everything works.",
+                    [[(f"🧪 Yes, swap ${SAFE.test:.0f}", "/test yes")]])
+        now, px = time.time(), self.api.prices(tries=2)["SOL"][0]
+        with self.lock:
+            if "SOL" in self.lots:
+                return "Please wait until the open SOL is sold."
+            self.address = self.wallet.address
+            self.now["SOL"] = px
+            self.lots["SOL"] = dict(t=now, due=now + 600, high=math.log(px), usual=1.0, since=0, steps=len(RULE.steps),
+                                    px=[px], parts=0, usd=0.0, tokens=0, todo=1, limit=px * (1 + RULE.above),
+                                    until=now + 180, deep=0.0, live=True, test=True)
+            self.save()
+        return "🧪 Testing, that takes up to a minute."
+
+    def turn_on(self, a: list) -> str:
+        with self.lock:
+            if not self.on:
+                self.minute = {}                         # don't look back at the time it was off
+            self.on, self.mark = True, len(self.past)
+            self.save()
+        return f"▶️ On, with {kind(self.live)}. /status shows how close a crash is."
+
+    def turn_off(self, a: list) -> str:
+        with self.lock:
+            self.halt("you switched me off")
+            self.save()
+        return "⏸ Off: I buy nothing new. What I hold is still sold on time."
+
+    def sell_all(self, a: list):
+        with self.lock:
+            if not self.lots:
+                return "I hold nothing."
+            if "yes" not in a:
+                return (f"Sell {names(self.lots)} now, at any price? The rule is to wait until the "
+                        f"{RULE.hold} minutes are over.", [[("Yes, sell now", "/sell yes")]])
+            for x in self.lots.values():
+                x |= dict(due=0, any=True, again=0) | (dict(todo=0, why="you sent /sell") if x.get("todo") else {})
+            self.save()
+            return f"Selling {names(self.lots)}."
+
+    def reset(self, a: list) -> str:
+        try:
+            money = float(a[0]) if a else START_USD
+        except ValueError:
+            money = 0.0
+        if not 50 <= money <= 1e7:
+            return "Usage: /reset 1000 (a new practice account with 1,000 dollars)"
+        with self.lock:
+            self.usd0 = self.cash = money
+            self.lots = {c: x for c, x in self.lots.items() if x.get("live")}
+            self.mark = sum(bool(p.get("live")) for p in self.past[:self.mark])
+            self.past = [p for p in self.past if p.get("live")]
+            self.save()
+        return f"🔄 New practice account with ${money:,.0f}. Nothing changes for real money."
+
+    # ---------- the start ----------
+    def hello(self):
+        """What to know when the program starts."""
+        if self.damaged:
+            self.send(f"⚠️ <b>My file {STATE_FILE} was damaged</b>, so I start anew, with practice money. If I held "
+                      "coins for real money, please sell them by hand:\n" + "\n".join(
+                          f"• {c}: {swap_link(mint, USDC)}" for c, (mint, _) in COINS.items()))
+        if not self.live and not any(x.get("live") for x in self.lots.values()):
+            return
+        try:
+            line = self.look()
+        except SwapError as e:
+            line = f"⚠️ But there is a problem with the wallet: {esc(e)}."
+        self.send(f"🤖 The crash trader is running with 🔴 <b>REAL MONEY</b>, at most ${self.limit:,.0f}"
+                  + ("" if self.on else ", but it's off (/on)") + f".\n{line}")
+
+    def look_around(self, now: float):
+        """Once an hour: is there enough SOL for the fees? And a PC with a wrong clock sees the crashes too late."""
+        if self.live and now >= self.warned + 86400:
+            try:
+                line = self.look()
+                if self.spare() < 2 * SAFE.deposit:
+                    self.warned = now
+                    self.send(f"⛽ The SOL for the network fees is running out. Please send about 0.05 SOL.\n{line}")
+            except SwapError as e:
+                log.warning("the wallet: %s", e)
+        try:
+            off = self.api.ask(self.api.SPOT + "/timestamp", 2) / 1000 - time.time()
+        except ConnectionError:
+            return
+        if abs(off) > 30:
+            self.send(f"⏰ The clock of this PC is {abs(off):.0f} seconds {'slow' if off > 0 else 'fast'}, so I may act "
+                      "too late. In Windows: Settings, Time &amp; language, Date &amp; time, Sync now.")
+
+
+def kind(live: bool) -> str:
+    return "🔴 real money" if live else "practice money"
+
+
+def dollars_(x: float) -> str:
+    return f"{'+' if x >= 0 else '-'}${abs(x):,.2f}"
+
+
+# ---------- keys and the start ----------
+def secret(file: str, variable: str) -> str:
+    """A key or token from a file of this folder or an environment variable. It is never shown or sent anywhere."""
+    text = os.getenv(variable, "").strip()
+    if not text and Path(file).exists():
+        raw = Path(file).read_bytes()                    # Windows writes such files in two ways
+        text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "ignore").strip()
+    return text.strip("\"' ")
+
+
+def open_wallet() -> Wallet:
+    """The trader's own wallet, with your own node of the network first if there is one in rpc_url.txt."""
+    text = secret(KEY_FILE, "MEMEBOT_TRADER_KEY")
+    if not text:
+        raise SwapError(f"there is no file {KEY_FILE} with the private key of the trader's wallet yet (README, "
+                        '"Crash trader")')
+    try:
+        key = load_keypair(text)
+    except Exception:                                    # never show what was in the file
+        raise SwapError(f"{KEY_FILE} holds no valid private key") from None
+    try:
+        same = load_keypair(secret("wallet_key.txt", "MEMEBOT_PRIVATE_KEY")).pubkey() == key.pubkey()
+    except Exception:
+        same = False
+    if same:
+        raise SwapError("this is the memebot's wallet, and the memebot would spend the SOL I buy. Please make a "
+                        "wallet of its own for the trader")
+    own = secret("rpc_url.txt", "MEMEBOT_RPC_URL")
+    return Wallet(key, ([own] if own.startswith("http") else []) + list(NODES))
+
+
+def only_one(port: int = 47653) -> socket.socket:
+    """Two of these programs would buy everything twice. The running one holds a port of this PC (nothing listens)."""
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", port))
+    except OSError:
+        s.close()
+        raise SystemExit("The crash trader is already running in another window. Close that one first.") from None
+    return s
+
+
+def stay_awake():
+    """Windows: don't let the PC fall asleep while this runs (the screen may). A sleeping PC can't sell."""
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)
+    except (AttributeError, OSError, ImportError):
+        pass
+
+
+RISK = ("In tests since 2019 it made +4% to +5% per call after costs, and 8 of 10 won. With $100 that was about $30 a "
+        "year. But calls come on only about 12 days a year, 2019 and 2025 lost a little, and if a coin collapses for "
+        "good, a third of the money or more can be gone at once. Only use money you can lose.")
+LIVE = ("🔴 <b>Real money: how to switch it on</b>\n"
+        "1. In Phantom, make a new account just for this. Send it dollars (USDC on Solana) and about 0.05 SOL for the "
+        "fees.\n"
+        f"2. Save the private key of that account in the file {KEY_FILE}, in the bot's folder on your PC. Never send "
+        "it to anyone, also not to me.\n"
+        "3. Send /live 100 to let me use at most $100 (any amount from $20). I ask once more before I start.\n\n"
+        + RISK)
+HELP = ("🤖 <b>Crash trader</b>\nWhen a big coin crashes within an hour and Bitcoin falls with it, I buy it with a "
+        "quarter of the money, more if it falls much deeper, and sell all of it 90 minutes later. I start with "
+        "practice money.\n\n"
+        "/status - how close a crash is, what I hold, and the results\n"
+        "/live 100 - switch to real money, at most $100\n/practice - back to practice money\n"
+        "/test - swap $2 of real money into SOL and back\n/off - buy nothing new\n/on - start again\n"
+        "/sell - sell everything I hold now\n/reset 1000 - a new practice account\n/help - this message\n\n"
+        "The PC must stay on: a sleeping PC can't buy or sell. No command can send money out of the wallet.")
+MENU = [("status", "How close a crash is, and the results"), ("live", "Real money, e.g. /live 100"),
+        ("practice", "Back to practice money"), ("test", "Swap $2 into SOL and back"), ("off", "Buy nothing new"),
+        ("on", "Start again"), ("sell", "Sell everything now"), ("reset", "New practice account"),
+        ("help", "All commands")]
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
+    port = only_one()                                    # held until the program ends
+    stay_awake()
+    token, tg = secret(TOKEN_FILE, "MEMEBOT_TRADER_TOKEN"), None
+    if token and token in (secret("telegram_token.txt", "MEMEBOT_TELEGRAM_TOKEN"),
+                           secret("dipcaller_token.txt", "MEMEBOT_DIPCALLER_TOKEN")):
+        log.error("%s has the token of another bot. Telegram lets only one program read a bot's messages, so make a "
+                  "new bot with @BotFather (/newbot) and put its token there. Messages are printed here for now.",
+                  TOKEN_FILE)
+    elif token:
+        tg = Telegram(token, os.getenv("MEMEBOT_TRADER_CHAT_ID"), claim_file="trader_chat.txt")
+        tg.help, tg.menu, tg.name = HELP, MENU, "the crash trader"
+    trader = Trader(send=tg.send if tg else lambda text: print("\n" + plain(text) + "\n", flush=True))
+    if tg:
+        for name, do in trader.commands().items():
+            tg.command(name)(do)
+        if tg.start() and not tg.chat_id:
+            log.info("Open your new bot in Telegram and send /start to link it.")
+    else:
+        log.info("No Telegram bot for the crash trader (%s), so messages are printed here.", TOKEN_FILE)
+    log.info("crash trader running with %s. Ctrl+C to stop.", "REAL MONEY" if trader.live else "practice money")
+    trader.hello()
+    stop = threading.Event()
+    try:
+        trader.run(stop)
+    except KeyboardInterrupt:
+        stop.set()
+        if held := [c for c, x in trader.lots.items() if x["tokens"] and x.get("live")]:
+            log.warning("It still holds %s for real money. Start it again soon: it sells them when they are due.",
+                        names(held))
+        if tg:
+            tg.stop()
+    port.close()
+
+
+if __name__ == "__main__":
+    main()

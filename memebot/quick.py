@@ -317,22 +317,23 @@ class QuickCrashes(Caller):
                    if r else ""))
 
     # ---------- Telegram ----------
+    def near(self) -> list:
+        """How close the coins are to a call."""
+        deep = {c: q for c in COINS if (q := self.depth(c, self.checked))} if self.checked else {}
+        if self.problem or not deep:
+            return [f"No fresh prices ({self.problem}). It keeps trying." if self.problem else "Loading prices."]
+        btc = self.depth("BTC", self.checked)
+        return ["How far below its high of the last hour each coin is. 10 = a call, but only with Bitcoin at "
+                f"{RULE.bitcoin:.0f} or more:\n"
+                + ", ".join(f"{c} {max(0.0, q[0]):.1f}" for c, q in sorted(deep.items(), key=lambda q: -q[1][0]))
+                + (f". Bitcoin {max(0.0, btc[0]):.1f}." if btc else "."),
+                "10 means a fall like " + ", ".join(f"{c} {math.exp(-RULE.steps[0] * q[2]) - 1:.0%}"
+                                                    for c, q in deep.items()) + " within an hour."]
+
     def status(self) -> str:
         out = [f"<b>⚡ Quick crashes</b> {'▶️ on' if self.on else '⏸ off'}"]
         with self.lock:
-            deep = {c: q for c in COINS if (q := self.depth(c, self.checked))} if self.checked else {}
-            if not self.on or self.problem or not deep:
-                out.append("Start with /quick on." if not self.on else f"No fresh prices ({self.problem}). It keeps "
-                           "trying." if self.problem else "Loading prices.")
-            else:
-                btc = self.depth("BTC", self.checked)
-                out += ["How far below its high of the last hour each coin is. 10 = a call, but only with Bitcoin at "
-                        f"{RULE.bitcoin:.0f} or more:\n"
-                        + ", ".join(f"{c} {max(0.0, q[0]):.1f}"
-                                    for c, q in sorted(deep.items(), key=lambda q: -q[1][0]))
-                        + (f". Bitcoin {max(0.0, btc[0]):.1f}." if btc else "."),
-                        "10 means a fall like " + ", ".join(f"{c} {math.exp(-RULE.steps[0] * q[2]) - 1:.0%}"
-                                                            for c, q in deep.items()) + " within an hour."]
+            out += self.near() if self.on else ["Start with /quick on."]
             for c, x in self.lots.items():
                 now = self.now.get(c, x["px"][-1])
                 out.append(f"⚡ {c}, called {clock(x['t'])} at {' and '.join(map(usd, x['px']))}, now {usd(now)} "
