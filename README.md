@@ -527,6 +527,25 @@ The same kind of coins bought at random moments in rising markets made nothing (
 Commands: `/gooddip`, `/gooddip off`, `/gooddip on`, `/gooddip reset 500` (start again with 500 dollars).
 Without Telegram: `python -m memebot.gooddip`. The account is saved in `good_dips.json`.
 
+## 🧩 The plan: all three together
+What these results suggest (with practice money first):
+- **Half of the money** follows the simple [trend account](#-trend-accounts-practice-money): BTC, ETH and SOL, looked at
+  once a day.
+- **The other half** waits in dollars (USDC) for [crash calls](#-crash-calls) and
+  [good dips](#-good-dips-calls-for-bigger-coins).
+- **While the whole market falls** (Bitcoin below its average price of the last 200 days), everything stays in dollars.
+  That is so now, in December 2026.
+
+| In tests, after costs | A year | Worst drop | 2019 (half) | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **The plan** | **+54%** | **-13%** | -9% | +74% | +213% | 0% | +102% | +89% | +23% | +9% |
+| The plan with only a Solana wallet (on dips only SOL) | +40% | -13% | -9% | +59% | +111% | 0% | +113% | +53% | +11% | +14% |
+| Just holding BTC | +22% | -77% | -34% | +305% | +59% | -64% | +156% | +121% | -6% | -45% |
+
+Calls were followed 5 minutes late (good dips: 1 hour), and every dollar was used only once. **Count on clearly less than
+that:** the rules were found by looking at these same years, and it was the wild ones (2021, 2023, 2024) that made most
+of it. 2025 and 2026 are the better guide.
+
 ## 💥 Crash calls
 **When Bitcoin, ETH and SOL crash together within a few hours, many traders are forced to sell at any price. In a rising
 market the price usually springs back within 4 hours.** The [dip caller](#-dip-caller-separate-alert-only-bot) checks
@@ -563,9 +582,9 @@ SOL bought at random moments in rising markets lost 0.2% in 4 hours, which is ju
 **Why trust it more than the other ideas?**
 - **Every coin did it.** The same 38 calls, 5 minutes late: ETH +2.8%, SOL +3.6%, XRP +4.1%, LINK +5.0%, ADA +5.2%,
   AVAX +5.3%, DOGE +7.1%.
-- **A second exchange agrees.** At the same moments since 2021, Coinbase's prices gave SOL +2.1% where KuCoin's gave
-  +2.7% (rising and falling markets together, 39 calls). In the latest crashes, the big SOL pool on Solana had the same
-  prices within half a percent.
+- **A second exchange agrees.** With Coinbase's prices the same 38 calls made +4.5% when bought 1 minute after the call
+  (82% won), +3.6% after 5 minutes (71%) and +2.4% after 20 (61%). In the latest crashes, the big SOL pool on Solana had
+  the same prices within 1%.
 - **It doesn't hang on the exact settings.** 15 other versions (1, 2, 4 or 8 hours, other limits, one coin instead of
   three) made +2.3% to +6.9%, and selling after 1, 2, 8, 12, 24 or 72 hours was positive too. If you miss the time to
   sell, later that day was about as good.
