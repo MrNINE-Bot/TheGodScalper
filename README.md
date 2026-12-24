@@ -22,9 +22,12 @@ Each strategy's own rules, replayed on recorded coins (December 2026), after fee
 | 🎓 Graduation mode, past coins it was built on | 104 | +11% (±3) | 76% |
 | 🎓 Graduation mode, **new coins** | 70 | **-2%** (±5) | 57% |
 
-**Nothing here is proven to make money, so keep the bot in paper mode.** The number in brackets is the
+**None of these is proven to make money, so keep the bot in paper mode.** The number in brackets is the
 margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
 shows the same results next to each choice.
+
+**What did hold up, over years of data:** following the trends of big coins, once a day. It's slower and
+less exciting than sniping. Two practice accounts follow it: see [Trend accounts](#-trend-accounts-practice-money).
 
 Also tried and dropped:
 - buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the hour)
@@ -33,7 +36,9 @@ Also tried and dropped:
 - collecting pump.fun's holder rewards: a few fast bots with 2+ SOL per coin earned from it, until others
   started taking a share of their payouts on Dec 23, 2026. Buying ahead of those bots lost about 3%
 - providing liquidity to earn the fees of fake volume (-13% an hour)
-- holding SOL only while it is above its 50-day average (since 2024 no better than just holding it)
+- providing liquidity for young coins on Meteora (about 0% per position: the fees only just cover the losses)
+- holding only SOL, while it is above its 50-day average (since 2024 -10%, against -42% for just holding
+  it: a brake, not a money maker)
 - relaunches of the same coin, stop losses of 10-50% on graduated coins, and "smart" early buyers
 
 ## Quick start
@@ -354,10 +359,67 @@ Uses the live stream, one leaderboard page every 30 min, trending every 2 min an
 smart-money checks (a few thousand requests/day at most; the free limit is 50,000, max 2/s,
 which the bot respects). The API is read-only: it can't trade.
 
+## 📈 Trend accounts (practice money)
+**The first idea here that held up over years of data, not just over days.** It trades once a day, and mostly
+big coins. The [dip caller](#-dip-caller-separate-alert-only-bot) runs two practice accounts of $1,000 with it,
+on Hyperliquid's free public prices. It has no way to place real orders. You get one message a day, and
+`/trend` shows both accounts.
+
+- **Full version** (for real it would need a futures account)
+  - **Trends**: in the 30 most traded coins, it bets on a rise if a coin has been rising over the last 2-8
+    weeks, and on a fall if it has been falling. Jumpy coins get less money.
+  - **New coins** 🆕: it bets on a fall of every coin listed 4-63 days ago, because most of them sink once the
+    hype is over. The same money goes into BTC, ETH and SOL, so a rise of the whole market doesn't hurt.
+- **Simple version** (plain coins are enough, any amount): holds BTC, ETH and SOL only while they're rising.
+  The rest waits in dollars.
+
+Tested on past prices, after fees, slippage and funding:
+
+| Year | Full version | Simple version | Just holding BTC |
+|---|---|---|---|
+| 2016 | | +59% | +126% |
+| 2017 | | +602% | +1324% |
+| 2018 | | -21% | -73% |
+| 2019 | | +39% | +94% |
+| 2020 | +14% | +163% | +305% |
+| 2021 | +26% | +114% | +59% |
+| 2022 | +5% | -30% | -64% |
+| 2023 | +41% | +94% | +156% |
+| 2024 | +22% | +25% | +121% |
+| 2025 | +35% | +7% | -6% |
+| 2026 | +20% | +4% | -46% |
+| **Worst drop on the way** | **-18%** | **-41%** | **-84%** |
+
+Full version: a $1,000 account on Gate.io prices until 2022 (only coins that still exist, funding unknown) and
+on KuCoin prices from 2023 (717 coins, including the 208 that were removed later). Simple version: Coinbase
+prices, 0.3% per trade.
+
+**Why trust it more than the other ideas?**
+- It was built on 2023-2026, and it also made money in the years before and on other exchanges.
+- It still works when it trades a day late, or when every trade costs three times as much.
+- Other researchers found that following trends worked in the 20 most traded coins, after fees:
+  [Catching Crypto Trends](https://ideas.repec.org/p/chf/rpseri/rp2580.html).
+
+**What to expect**
+- Tests look better than real life. Half of these results would already be good.
+- It's slow: the full version lost money in about 1 month out of 4, so one month proves nothing. The rule is
+  frozen in `memebot/trend.py` since December 24, 2026. Only results after that day count, and it takes about
+  a year to be sure.
+- In falling markets the simple version mostly waits in dollars, but false starts still cost it 21% in 2018
+  and 30% in 2022. On the day it started here, it was 100% in dollars.
+- The full version needs about $1,000. With $300-500 many bets are smaller than the smallest order ($10), and
+  the results got much worse. The simple version works with any amount, but +10% of $50 is still only $5.
+- For real, the full version means a futures exchange: borrowed money, and losses if a coin shoots up.
+  Hyperliquid isn't open to US residents, and any exchange can be hacked or go bankrupt.
+
+Commands: `/trend`, `/trend off`, `/trend on`, `/trend reset 500` (start again with 500 dollars each).
+Without Telegram: `python -m memebot.trend`. The accounts are saved in `trend_account.json`.
+
 ## 📉 Dip caller (separate alert-only bot)
 A second, separate Telegram bot that **only sends alerts, it never buys or sells**.
 It watches pump.fun coins **after they graduate to PumpSwap** (straight from the chain,
-free RPC) and makes two kinds of calls: 🎓 graduation calls and 📉 dip calls.
+free RPC) and makes two kinds of calls: 🎓 graduation calls and 📉 dip calls. It also runs the practice
+[trend accounts](#-trend-accounts-practice-money).
 
 ### 🎓 Graduation calls
 For about 5 minutes after a coin graduates, pump.fun's own "boost" money (about 17.6 SOL)
@@ -424,7 +486,7 @@ common on the free Helius plan when both bots share one key), or drops 3 times i
 both bots switch by themselves to the free public Solana RPC and try yours again after
 10 min. `/status` shows which one is in use ("via ... (backup)").
 
-Commands: `/status`, `/grads`, `/dips`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
+Commands: `/status`, `/trend`, `/grads`, `/dips`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 
 ## 🧠 Thesis on every buy

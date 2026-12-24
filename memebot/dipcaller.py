@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .gradcalls import GradCaller, is_graduation
+from .trend import TrendAccount
 
 log = logging.getLogger("dipcaller")
 
@@ -550,12 +551,16 @@ HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n"
         "🎓 <b>Graduation calls</b>: a coin just moved to PumpSwap with strong real demand. Buy within "
         "30 seconds or skip it, and sell when I tell you (about 4 minutes at most).\n"
         "📉 <b>Dip calls</b>: a coin that ran up has pulled back and buyers are coming back. "
-        "Watch only: on past coins these lost money.\n\n"
-        "/status - what it's watching\n/grads - graduation call scorecard (/grads off, /grads on)\n"
+        "Watch only: on past coins these lost money.\n"
+        "📈 <b>Trend accounts</b>: practice money that follows the one idea that held up over years of "
+        "tests. One message a day.\n\n"
+        "/status - what it's watching\n/trend - the practice accounts (/trend off, /trend on)\n"
+        "/grads - graduation call scorecard (/grads off, /grads on)\n"
         "/dips off - stop dip calls (/dips on)\n/stats - how good the dip calls have been\n"
         "/rules - the dip rules\n/set NAME VALUE - change a rule, e.g. /set dipmin 40\n"
         "/pause - stop calling\n/resume - start again\n/help - this message")
-MENU = [("status", "What it's watching"), ("grads", "Graduation call scorecard, on/off"),
+MENU = [("status", "What it's watching"), ("trend", "📈 Trend accounts (practice money)"),
+        ("grads", "Graduation call scorecard, on/off"),
         ("dips", "Dip calls on/off"), ("stats", "How good the dip calls have been"),
         ("rules", "The dip rules"), ("set", "Change a rule, e.g. /set dipmin 40"),
         ("pause", "Stop calling"), ("resume", "Start again"), ("help", "All commands")]
@@ -604,7 +609,9 @@ def main():
                                                   .replace("<code>", "").replace("</code>", "") + "\n",
                                                   flush=True))
     dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE, grads=GradCaller())
+    trend = TrendAccount(send=send)
     if tg:
+        tg.command("trend")(trend.command)
         tg.command("status")(lambda a: dc.status())
         tg.command("stats")(lambda a: dc.stats())
         tg.command("grads")(dc.grads_command)
@@ -629,6 +636,7 @@ def main():
         log.info("No dip-caller Telegram token: calls print here. See README to add one.")
     stop = threading.Event()
     threading.Thread(target=dc.stream, args=(url, stop), daemon=True).start()
+    threading.Thread(target=trend.run, args=(stop,), daemon=True).start()
     log.info("dip caller running (alerts only, never trades). Ctrl+C to stop.")
     try:
         tick = 0
