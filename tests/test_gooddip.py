@@ -356,6 +356,26 @@ def test_kucoin_answers():
         G.KuCoin(session=Answers(*[500] * 5), gap=0).prices()
 
 
+def test_the_most_traded_coins():
+    day = 20 * 86400
+    volume = {"A": 9.0, "B": 5.0, "C": 7.0, "D": 1.0, "OLD": 100.0, "WIF": 3.0}      # dollars a day before today
+    today = {"A": 1.0, "B": 9.0, "C": 8.0, "D": 0.5, "OLD": 50.0, "WIF": 0.1, "USDC": 99.0}
+
+    class Market(G.KuCoin):
+        def ask(self, url, tries=5, **q):
+            if url.endswith("/contracts/active"):
+                return [dict(assetClass="CRYPTO", quoteCurrency="USDT", baseCurrency=c) for c in ("USDC", *"ABCD")]
+            if url.endswith("/allTickers"):
+                return {"ticker": [dict(symbol=f"{c}-USDT", volValue=str(v)) for c, v in today.items()]
+                        + [dict(symbol="A-BTC", volValue="999")]}
+            c = q["symbol"][:-5]
+            assert (q["type"], q["startAt"], q["endAt"]) == ("1day", day - 7 * 86400, day)
+            return [[str(day - k * 86400), "1", "1", "1", "1", "1", str(volume[c])] for k in range(1, 8)]
+    top, v = Market().most_traded(day + 5000, 2, ("WIF", "GONE"))
+    assert top == ["A", "C"]                             # OLD has no futures contract
+    assert v == {"A": 9.0, "B": 5.0, "C": 7.0, "D": 1.0, "WIF": 3.0}
+
+
 def test_solana_addresses_only_for_the_real_coin():
     def token(symbol, price, verified=True, pool=1e6, mint="real"):
         return {"symbol": symbol, "usdPrice": price, "isVerified": verified, "liquidity": pool, "id": mint}

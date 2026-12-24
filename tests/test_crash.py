@@ -14,18 +14,49 @@ CALL = CASE["call"]                          # the minute in which the crash of 
 SEEN = (CALL + 1) * 60.0                     # that minute is over
 
 
+# other coins: how far each fell in the 4 hours before the call, and rose in the 4 hours after it
+OTHERS = {f"C{k}": (-k / 100, 0.05) for k in range(1, 25)}
+OTHERS |= {"WIF": (-0.14, 0.12), "BONK": (-0.12, 0.09), "PENGU": (-0.13, -0.03), "JUP": (-0.05, 0.02),
+           "FARTCOIN": (-0.30, 0.5)}
+VOLUME = {f"C{k}": 1e9 / k for k in range(1, 25)} | {c: 5e6 for c in OTHERS if c in C.SOLANA} | {"FARTCOIN": 4e5}
+
+
+def other(c: str, minute: int) -> float:
+    """The price of one of these coins at the end of a minute."""
+    fall, rise = OTHERS[c]
+    down, up = min(1.0, max(0.0, (minute - CALL + 240) / 240)), min(1.0, max(0.0, (minute - CALL) / 240))
+    return 100 * (1 + fall * down) * (1 + rise * up)
+
+
 class Prices:
     """Answers like the exchange did, up to one moment. Nothing newer ever gets out."""
 
     def __init__(self, coins=None, btc=50_000.0):
         self.now, self.asked, self.down, self.btc = 0.0, [], False, btc     # btc: its price on all days before
-        self.coins = coins or CASE["coins"]
+        self.coins, self.others = coins or CASE["coins"], True
+
+    def most_traded(self, now, n, also=()):
+        if self.down or not self.others:
+            raise ConnectionError("KuCoin: HTTP 503")
+        self.asked.append(("all", "most_traded"))
+        return sorted((c for c in VOLUME if c not in C.SOLANA), key=lambda c: -VOLUME[c])[:n], dict(VOLUME)
+
+    def prices(self, tries=5):
+        if self.down:
+            raise ConnectionError("KuCoin: HTTP 503")
+        m = int(self.now // 60) - 1
+        out = {c: x["m"][m - CASE["minute0"]] for c, x in self.coins.items()} | {c: other(c, m) for c in OTHERS}
+        return {c: (px, px) for c, px in out.items()}
 
     def candles(self, c, kind, start, now, tries=5):
         self.asked.append((c, kind))
-        if self.down:
+        if self.down or (c in OTHERS and not self.others):
             raise ConnectionError("KuCoin: HTTP 503")
-        x, now = self.coins[c], min(now, self.now)
+        now = min(now, self.now)
+        if c in OTHERS:
+            return [[m * 60, 1.0, other(c, min(m, int(now // 60) - 1)), 1.0]
+                    for m in range(math.ceil(start / 60), math.ceil(now / 60))][-1500:]
+        x = self.coins[c]
         if kind == "1day":
             return [[d * 86400, self.btc, self.btc, 1.0] for d in range(int(start // 86400), int(now // 86400) + 1)]
         step, first, p = (60, CASE["minute0"], x["m"]) if kind == "1min" else (3600, CASE["hour0"], x["h"])
@@ -75,32 +106,123 @@ def test_the_usual_move():
     assert C.usual_move([0.0, 0.0, 0.0]) == 0.002 and C.usual_move([0.0, 1.0]) == 0.2
 
 
+def gain(way: str, first: float, second: float, end: float) -> float:
+    cost = 0.0015 if way == "sol" else 0.003
+    return end * (1 - cost) / (1 + cost) * (1 / first + 1 / second) / 2 - 1
+
+
 def test_the_real_crash_minute_by_minute(world):
     calls, api, at = world
-    heard = {k: x for k in range(-30, 245) if (x := at(k))}
-    assert list(heard) == [0, 240] and all(len(x) == 1 for x in heard.values())
+    heard = {k: t for k in range(-15, 260) if (t := at(k))}
+    assert list(heard) == [0, 10, 240] and all(len(t) == 1 for t in heard.values())
     text = heard[0][0]
-    assert "CRASH: buy SOL now" in text and "best within 5 minutes" in text and C.clock(SEEN + 4 * 3600) in text
+    assert "CRASH: buy now" in text and "half now, half at" in text and C.clock(SEEN + 4 * 3600) in text
+    assert "since" not in text.split("\n")[1]
     p = {c: CASE["coins"][c]["m"][CALL - CASE["minute0"]] for c in C.RULE.coins}
     for c in C.RULE.coins:
         assert f"• {c} -" in text and C.usd(p[c]) in text
-    then = CASE["coins"]["SOL"]["m"][CALL - CASE["minute0"] + 240]
-    result = then * (1 - 0.0015) / (p["SOL"] * (1 + 0.0015)) - 1
-    assert calls.past == [dict(t=SEEN, result=pytest.approx(result), px=[p["SOL"], then], watch=False)] and result > 0
-    assert calls.cash == pytest.approx(1000 * (1 + result)) and calls.lot is None
-    assert "✅" in heard[240][0] and "sell the SOL" in heard[240][0] and f"{result:+.1%}" in heard[240][0]
+    sol = [CASE["coins"]["SOL"]["m"][CALL - CASE["minute0"] + k] for k in (0, 10, 240)]
+    text = heard[10][0]
+    assert "Now buy the second half" in text and f"SOL {sol[1] / sol[0] - 1:+.1%}" in text and "WIF +0.5%" in text
+
+    def one(way, *coins):
+        return sum(gain(way, *(other(c, CALL + k) for k in (0, 10, 240))) for c in coins) / 3
+    result = dict(sol=gain("sol", *sol), solana=one("solana", "WIF", "PENGU", "BONK"),
+                  any=one("any", "C20", "C19", "C18"))
+    assert calls.past == [dict(t=SEEN, watch=False, result=pytest.approx(result))] and result["sol"] > 0
+    assert calls.cash == pytest.approx({way: 1000 * (1 + r) for way, r in result.items()}) and calls.lot is None
+    text = heard[240][0]
+    assert "✅" in text and "sell all of it" in text and all(f"{r:+.1%}" in text for r in result.values())
+    assert f"SOL, bought at {C.usd(sol[0])} and {C.usd(sol[1])}, now {C.usd(sol[2])}" in text and "WIF +11" in text
+    assert text.count("1 of 1 won") == 3 and "Watched only" not in text
+
+
+def test_which_coins_to_buy(world):
+    calls, api, at = world
+    text = at(0)[0]
+    # the hardest falls: C21 to C24 aren't among the 20 most traded, FARTCOIN has too few trades
+    assert list(calls.lot["buy"]["any"]) == ["C20", "C19", "C18"]
+    assert "C20 -20%, C19 -19%, C18 -18%. If one isn't there, take the next: C17 -17%, C16 -16%" in text
+    assert list(calls.lot["buy"]["solana"]) == ["WIF", "PENGU", "BONK"] and "FARTCOIN" not in text
+    for c in ("WIF", "PENGU", "BONK"):
+        assert f"• {c} {OTHERS[c][0]:+.0%} <code>{C.SOLANA[c]}</code>" in text
+        assert calls.lot["buy"]["solana"][c] == [pytest.approx(100 * (1 + OTHERS[c][0]))]
+    for x in C.TESTED.values():
+        assert x in text
+    assert calls.lot["part"] == pytest.approx(dict(sol=500, solana=500 / 3, any=500 / 3))
+    assert calls.cash == pytest.approx(dict(sol=500, solana=500, any=500)) and len(text) < 2500
+    assert "The second half is still to buy" in calls.status()
+    at(10)
+    assert calls.cash == pytest.approx(dict(sol=0, solana=0, any=0), abs=1e-9) and "still to buy" not in calls.status()
+
+
+def test_the_second_half_after_the_bot_was_off(world):
+    calls, api, at = world
+    at(0)
+    text = at(30)[0]
+    assert "but I was off" in text and calls.lot["later"] is None
+    assert calls.lot["buy"]["any"]["C20"][1] == pytest.approx(other("C20", CALL + 11))       # the price of that minute
+
+
+def test_off_until_the_sale(world):
+    calls, api, at = world
+    at(0)
+    text, = at(256)                                      # one message: a purchase that is over isn't worth one
+    assert "It was time to sell on" in text and calls.cash["any"] == pytest.approx(
+        1000 * (1 + gain("any", *(other("C20", CALL + k) for k in (0, 11, 241)))))
+
+
+def test_the_coins_are_picked_by_their_fall_until_the_call_also_when_it_is_late(world):
+    calls, api, at = world
+    at(-20)
+    at(15)
+    assert list(calls.lot["buy"]["any"]) == ["C20", "C19", "C18"]
+    assert calls.lot["buy"]["any"]["C20"] == [pytest.approx(80 * (1 + 0.05 * 15 / 240))]     # but bought now
+    assert at(24) == [] and "Now buy the second half" in at(25)[0]
+
+
+def test_no_prices_of_other_coins(world):
+    calls, api, at = world
+    api.others = False
+    text = at(0)[0]
+    assert "CRASH: buy now" in text and "<b>SOL</b>" in text and "2️⃣" not in text and "3️⃣" not in text
+    assert "Choose" not in text and list(calls.lot["buy"]) == ["sol"]
+    assert calls.cash == dict(sol=500, solana=1000, any=1000)
+    at(10)
+    text = at(240)[0]
+    assert calls.cash["sol"] > 1000 and list(calls.past[0]["result"]) == ["sol"] and text.count("of 1 won") == 1
+
+
+def test_the_lists_of_coins_are_loaded_once_a_day(world):
+    calls, api, at = world
+    at(-30)
+    asked = lambda: api.asked.count(("all", "most_traded"))
+    api.others = False
+    calls.lists(api.now)
+    assert calls.top == [] and calls.listed == 0
+    api.others = True
+    calls.lists(api.now + 60)
+    assert asked() == 0                                  # not again within 10 minutes
+    calls.lists(api.now + 660)
+    assert asked() == 1 and len(calls.top) == 20 and calls.solana == ["BONK", "WIF", "JUP", "PENGU"]
+    calls.lists(api.now + 7000)
+    assert asked() == 1
+    calls.lists(api.now + 86400)
+    assert asked() == 2
 
 
 def test_only_watched_while_the_whole_market_falls(world):
     calls, api, at = world
     api.btc = 90_000.0
     text = at(0)[0]
-    assert "only watch" in text and "below its average" in text and C.WATCH in text and "buy SOL" not in text
-    assert calls.cash == 1000 and calls.lot["watch"] and calls.worth() == 1000
+    assert "only watch" in text and "below its average" in text and C.WATCH in text and "buy" not in text.lower()
+    assert calls.cash == dict(sol=1000, solana=1000, any=1000) and calls.lot["watch"]
     assert "Watched crash" in calls.status() and "The market is falling" in calls.status()
+    assert at(10) == [] and len(calls.lot["buy"]["sol"]["SOL"]) == 2 and "still to buy" not in calls.status()
     text = at(240)[0]
-    assert "only to watch" in text and "1 watched only, in falling markets: 1 won" in text and "sell" not in text
-    assert calls.cash == 1000 and calls.past[0]["watch"] and calls.past[0]["result"] > 0.03
+    assert "only to watch" in text and "Watched only, in falling markets:" in text and "sell" not in text
+    assert text.count("1 of 1 won") == 3 and calls.past[0]["watch"] and calls.past[0]["result"]["sol"] > 0.03
+    assert calls.cash == dict(sol=1000, solana=1000, any=1000)
 
 
 def test_bitcoins_long_average(world):
@@ -145,10 +267,10 @@ def test_a_crash_while_the_bot_was_off(world, late, called):
     texts = at(late)
     assert len(texts) == 1 and calls.last == SEEN
     if called:
-        assert "CRASH: buy SOL now" in texts[0] and calls.lot["due"] == SEEN + 4 * 3600
+        assert "CRASH: buy now" in texts[0] and calls.lot["due"] == SEEN + 4 * 3600
         assert (f"since {late} minutes, I was off" in texts[0]) == (late >= 2)
     else:
-        assert "You missed a crash call" in texts[0] and calls.lot is None and calls.cash == 1000
+        assert "You missed a crash call" in texts[0] and calls.lot is None and calls.cash["sol"] == 1000
         assert calls.past == [dict(t=SEEN, missed=True)] and "missed, the bot was off" in calls.status()
     assert at(late + 1) == []
 
@@ -168,20 +290,20 @@ def test_a_new_bot_does_not_report_old_crashes(world):
 def test_sold_at_the_price_of_that_time_if_the_bot_was_off(world, late):
     calls, api, at = world
     at(0)
+    at(10)
     text = at(240 + late)[0]
-    then = CASE["coins"]["SOL"]["m"][CALL + 240 + (0 if late < 2 else 1) - CASE["minute0"]]
-    assert calls.past[0]["px"][1] == pytest.approx(then) and calls.lot is None
-    assert "4 hours are over" in text
+    then = CASE["coins"]["SOL"]["m"][CALL + 241 - CASE["minute0"]]
+    assert f"now {C.usd(then)}" in text and calls.lot is None and "4 hours are over" in text
 
 
 def test_a_day_later_the_price_is_asked_for(world):
     calls, api, at = world
     at(0)
+    at(10)
     due = calls.lot["due"]
-    calls.now["SOL"] = 1.0
     api.candles = lambda c, kind, start, now, tries=5: [[start, 77.0, 78.0, 1.0]] if start == due else []
     text = calls.sell(due + 86400)
-    assert calls.past[0]["px"][1] == 78.0 and "It was time to sell the SOL on" in text
+    assert "now $78.00" in text and "It was time to sell on" in text
 
 
 def test_no_connection_changes_nothing(world):
@@ -218,17 +340,22 @@ def test_a_restart_keeps_everything(world, tmp_path):
     a = C.CrashCalls(send=lambda x: None, path=path, api=api)
     at(0, a)
     b = C.CrashCalls(send=lambda x: None, path=path, api=api)
-    assert b.lot == json.loads(json.dumps(a.lot)) and (b.cash, b.last, b.minute, b.on) == (0.0, SEEN, CALL, True)
+    assert b.lot == json.loads(json.dumps(a.lot)) and (b.last, b.minute, b.on) == (SEEN, CALL, True)
+    assert b.cash == pytest.approx(dict(sol=500, solana=500, any=500))
+    at(10, b)
     at(240, b)
-    assert len(b.past) == 1 and b.cash > 1000
+    assert len(b.past) == 1 and min(b.cash.values()) > 1000
     assert C.CrashCalls(path=path, api=api).cash == pytest.approx(b.cash)
 
 
-@pytest.mark.parametrize("text", ["", "[]", "{}", '{"on": true}'])
+OLD = '{"on": true, "minute": 1, "last": 0, "usd0": 9, "cash": 9, "lot": null, "past": []}'
+
+
+@pytest.mark.parametrize("text", ["", "[]", "{}", '{"on": true}', OLD])
 def test_a_broken_file_does_not_stop_the_bot(tmp_path, text):
     path = tmp_path / "crash_calls.json"
     path.write_text(text, encoding="utf-8")
-    assert C.CrashCalls(path=str(path), api=Prices()).cash == 1000
+    assert C.CrashCalls(path=str(path), api=Prices()).cash["any"] == 1000
     assert (tmp_path / "crash_calls.json.bad").exists()
 
 
@@ -238,14 +365,17 @@ def test_commands(world):
     at(-60)
     text = calls.command("")
     assert "▶️ on" in text and "Crash meter: <b>37%" in text and "a call comes at 100%" in text
-    assert "No finished calls" in text
+    assert text.count("$1,000.00") == 3 and "Finished calls" not in text
     assert "⏸ off" in calls.command("off") and not calls.on
     minute = calls.minute
     assert "▶️ on" in calls.command("on") or calls.minute == 0
     assert minute and calls.on
     at(0)
     assert "💥 Open call of" in calls.status() and "Sell on" in calls.status()
-    assert "$500" in calls.command("reset 500") and calls.cash == calls.usd0 == 500 and calls.lot is None
+    api.down = True
+    assert "💥 Open call of" in calls.status()           # with the prices of the purchase
+    api.down = False
+    assert "$500" in calls.command("reset 500") and calls.cash["sol"] == calls.usd0 == 500 and calls.lot is None
     assert calls.last == SEEN                            # the same crash isn't called again
     for bad in ("reset x", "reset 1", "what"):
         assert calls.command(bad).startswith("Us")
@@ -276,6 +406,8 @@ def test_the_rule_is_frozen():
     r = C.RULE
     assert (r.coins, r.falls, r.most, r.usual, r.hold, r.cost, r.too_late) == (
         ("BTC", "ETH", "SOL"), ((60, 10.0), (120, 8.0), (240, 7.0)), 2.0, 720, 240, 0.0015, 20)
+    assert (r.wait, r.pick, r.of, r.spare, r.fell, r.min_volume, r.cost_coins) == (10, 3, 20, 2, 240, 5e5, 0.003)
+    assert len(C.SOLANA) == 12 and all(32 <= len(a) <= 44 for a in C.SOLANA.values())
     # KuCoin sends 1,500 minutes at most: enough for the oldest minute looked at again
     assert C.LOOK_BACK + max(w for w, _ in r.falls) + 30 < 1500
 

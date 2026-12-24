@@ -108,6 +108,9 @@ class Coin:
         return score / len(rule.horizons), last / usual, volume
 
 
+DOLLARS = {"USDC", "USDG", "USDE", "USD1", "FDUSD", "PYUSD", "TUSD", "DAI"}
+
+
 class KuCoin:
     """Public prices, no account or key needed. The limit is 2,000 points per 30 seconds; this uses about half."""
     SPOT, FUTURES = "https://api.kucoin.com/api/v1", "https://api-futures.kucoin.com/api/v1"
@@ -161,6 +164,17 @@ class KuCoin:
                     buy, sell = float(x.get("buy") or px), float(x.get("sell") or px)
                     self.spread[c] = max(0.0, (sell - buy) / 2 / px)
         return out
+
+    def most_traded(self, now: float, n: int, also: tuple = ()) -> tuple[list, dict]:
+        """([the n coins with the most trades], {coin: dollars a day} of those and of the coins in `also`), both
+        over the last 7 full days, without dollar coins. Only the 3 x n busiest of today are looked up."""
+        known, day = set(self.coins()) - DOLLARS, int(now // DAY)
+        today = {x["symbol"][:-5]: float(x.get("volValue") or 0)
+                 for x in self.ask(self.SPOT + "/market/allTickers")["ticker"] if x["symbol"].endswith("-USDT")}
+        look = sorted((c for c in known if c in today), key=lambda c: -today[c])[:3 * n]
+        look += [c for c in also if c in today and c not in look]
+        volume = {c: sum(x[3] for x in self.candles(c, "1day", (day - 7) * DAY, day * DAY)) / 7 for c in look}
+        return sorted((c for c in look if c in known), key=lambda c: -volume[c])[:n], volume
 
     def candles(self, coin: str, kind: str, start: float, now: float, tries: int = 5) -> list:
         """[[unix seconds, open, close, dollars]], oldest first; kind: 1day, 1hour or 1min."""

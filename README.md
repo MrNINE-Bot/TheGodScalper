@@ -29,8 +29,9 @@ shows the same results next to each choice.
 **What did hold up, over years of data:** three slower ideas with bigger coins. All run in the
 [dip caller](#-dip-caller-separate-alert-only-bot), with practice money:
 - 💥 [Crash calls](#-crash-calls): when Bitcoin, ETH and SOL crash together within hours, in a rising market, buy SOL
-  and sell it 4 hours later. About +4% per call after costs, 7 out of 10 won, about 5 times a year. It also passed
-  the test on years it had never seen.
+  or the coins that fell hardest, and sell 4 hours later. After costs about +4% per call with SOL (3 of 4 won) and
+  +8% with the coins that fell hardest (9 of 10 won), but only about 5 times a year. The rule also passed a test on
+  years it had never seen.
 - 🟢 [Good dips](#-good-dips-calls-for-bigger-coins): when many strong coins fall hard at once in a rising market,
   buy them and sell 3 days later. About +4% to +7% per call after costs, 7 out of 10 won, but only 5 to 18 times a
   year, and never while the market is falling.
@@ -47,7 +48,9 @@ and that alone makes a big difference. Keep money that waits in USDC then, not i
 
 It isn't magic: the difference comes from the long falls of 2018, 2022 and 2026, it switched about 8 times a year,
 and often a little too late. In 2023 and 2024 just holding made more. Averages of 50 to 300 days gave the same
-picture.
+picture. Waiting dollars can also be lent out: USDC on Solana earned about 4% a year in December 2026
+([DefiLlama](https://defillama.com/yields)). The risks: such a program can be hacked, and in a crash you may not get the
+money out at once, so keep the money for crash calls at hand.
 
 Also tried and dropped:
 - buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the hour)
@@ -56,7 +59,9 @@ Also tried and dropped:
 - buying one bigger coin after a hard drop (a coin toss, unless many others drop at the same time)
 - buying a day after the whole market fell hard (about 0% in rising markets, and a loss in falling ones: from 2017
   to 2020 only 1 in 5 of those won). Within minutes of a sudden crash it's different: [crash calls](#-crash-calls)
-- buying smaller market dips within hours (they made nothing in 2025; all of the gain came from the hard ones)
+- buying smaller market dips within hours (they made nothing in 2025; all of the gain came from the hard ones), or
+  smaller and faster crashes within 5 to 30 minutes (they bounce too, but with three times as many calls the total
+  stayed the same)
 - deep buy orders far below the price (they earned on the same days as the good dips, otherwise a coin toss)
 - the good-dip rule on 4 to 8 hours instead of a day, for more calls (the bounce is too small for the costs)
 - trading by the time of day, breakouts, and following trends every few hours (good for years, gone in 2025 and 2026)
@@ -539,13 +544,15 @@ What these results suggest (with practice money first):
 
 | In tests, after costs | A year | Worst drop | 2019 (half) | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **The plan** | **+54%** | **-13%** | -9% | +74% | +213% | 0% | +102% | +89% | +23% | +9% |
-| The plan with only a Solana wallet (on dips only SOL) | +40% | -13% | -9% | +59% | +111% | 0% | +113% | +53% | +11% | +14% |
+| **The plan**, crash calls with SOL | **+53%** | **-15%** | -10% | +72% | +192% | 0% | +98% | +92% | +27% | +10% |
+| The plan, crash calls with the 3 coins that fell hardest | +59% | -14% | -11% | +81% | +198% | 0% | +108% | +102% | +46% | +11% |
+| The plan with only SOL, on dips and crashes | +39% | -14% | -10% | +58% | +97% | 0% | +109% | +55% | +14% | +15% |
 | Just holding BTC | +22% | -77% | -34% | +305% | +59% | -64% | +156% | +121% | -6% | -45% |
 
-Calls were followed 5 minutes late (good dips: 1 hour), and every dollar was used only once. **Count on clearly less than
-that:** the rules were found by looking at these same years, and it was the wild ones (2021, 2023, 2024) that made most
-of it. 2025 and 2026 are the better guide.
+Good dips were bought an hour after the call, crash calls in two halves, and every dollar was used only once. The worst
+drop is measured once a day; within a crash the money of the call was down more for some hours. **Count on clearly less
+than that:** the rules were found by looking at these same years, and it was the wild ones (2021, 2023, 2024) that made
+most of it. 2025 and 2026 are the better guide.
 
 ## 💥 Crash calls
 **When Bitcoin, ETH and SOL crash together within a few hours, many traders are forced to sell at any price. In a rising
@@ -556,64 +563,91 @@ the three coins once a minute (KuCoin's free prices):
    about 11 times within 2 hours, or 14 times within 4 hours. Right now that would be about -8% in one hour. One coin
    that falls alone doesn't count, however deep it falls.
 2. 🌤 **Is the market rising?** Only while Bitcoin is above its average price of the last 200 days. Then it says
-   **buy SOL now**. In a falling market it shows the crash only to watch.
-3. ⏰ **4 hours later** it tells you to **sell**.
+   **buy now**. In a falling market it shows the crash only to watch.
+3. 🪙 **What to buy?** Choose one way, and stay with it:
+   - 1️⃣ **SOL**: the simplest. The swap costs almost nothing (about 0.02% there and back for $1,000).
+   - 2️⃣ **Three big Solana coins**: the ones that fell hardest in the last 4 hours, of BONK, WIF, JUP, PENGU, FARTCOIN,
+     PUMP, TRUMP, RAY, PYTH, POPCAT, MEW and RENDER (0.1% to 0.7% there and back for $1,000). The message has their
+     addresses, so you can't catch a fake.
+   - 3️⃣ **Three of the 20 most traded coins** on an exchange: again the ones that fell hardest.
+4. ✌️ **Buy half at once and half 10 minutes later.** It reminds you. Nobody hits the lowest price, and two purchases
+   miss it by less (see below).
+5. ⏰ **4 hours after the call** it tells you to **sell everything**.
 
-**Have dollars (USDC) ready in your wallet and be quick:** the bounce starts within minutes. SOL can be swapped at any
-hour, and the swap itself costs almost nothing (about 0.02% there and back for $1,000).
+**Have dollars (USDC) ready in your wallet and be quick:** the bounce starts within minutes.
 
-Tested on KuCoin's 1-minute prices since July 2019, 0.3% cost per call. SOL's prices start in August 2021, before that
-the test bought ETH:
+Tested on 1-minute prices since July 2019, after costs (way 2: 0.6% per call, the others 0.3%). SOL's prices start in
+August 2021, before that way 1 bought ETH:
 
-| Year | Calls | Bought 1 minute after the call | 5 minutes after | 20 minutes after |
+| Year | Calls | 1️⃣ SOL | 3️⃣ The 3 that fell hardest | All 20 most traded |
 |---|---|---|---|---|
-| 2019 (from July) | 2 | -1.3% | +1.4% | -0.1% |
-| 2020 | 8 | +2.2% | +0.3% | -0.2% |
-| 2021 | 10 | +9.3% | +9.3% | +9.5% |
+| 2019 (from July) | 2 | +0.6% | -0.1% | -0.6% |
+| 2020 | 8 | +0.8% | +2.8% | +1.6% |
+| 2021 | 10 | +8.5% | +12.8% | +8.5% |
 | 2022 | none (falling market) | | | |
-| 2023 | 9 | +3.2% | +2.7% | +0.9% |
-| 2024 | 5 | +9.4% | +4.7% | +5.4% |
-| 2025 | 2 | +3.8% | +6.9% | +2.7% |
-| 2026 | 2 | +1.5% | -0.4% | -0.3% |
-| **All** | **38** | **+5.1%, 82% won** | **+4.2%, 74% won** | **+3.5%, 63% won** |
-| All the money in each call | | +28% a year | +22% a year | +17% a year |
+| 2023 | 9 | +2.3% | +3.8% | +1.5% |
+| 2024 | 5 | +6.5% | +10.5% | +6.6% |
+| 2025 | 2 | +9.6% | +25.2% | +17.6% |
+| 2026 | 2 | +0.6% | +1.7% | +1.4% |
+| **All** | **38** | **+4.4%, 79% won** | **+7.7%, 92% won** | **+4.8%, 89% won** |
+| All the money in each call | | +23% a year | +44% a year | +26% a year |
+
+2️⃣ There were only 8 calls with enough trading in three of the big Solana coins (since February 2024). All 8 won, +12%
+on average. That's too few to be sure, and the list holds the coins that are still big today, which flatters it.
 
 SOL bought at random moments in rising markets lost 0.2% in 4 hours, which is just the cost.
+
+**Why in two halves?** On October 10, 2025, the three coins fell another 60% to 80% within minutes after the call, and
+most of it was back soon after. All bought within a minute, that call lost 15%; in two halves it made +39%. Over all
+calls both make about the same, but the worst call is far better:
+
+| Bought | 1️⃣ SOL | worst call | 3️⃣ The 3 that fell hardest | worst call |
+|---|---|---|---|---|
+| **half after 1 minute, half after 10** | **+4.4%, 79% won** | **-4%** | **+7.7%, 92% won** | **-2%** |
+| all after 1 minute | +5.1%, 82% won | -5% | +7.7%, 89% won | -15% |
+| all after 5 minutes | +4.2%, 74% won | -2% | +7.1%, 87% won | -2% |
+| all after 20 minutes | +3.5%, 63% won | -2% | +5.9%, 79% won | -4% |
 
 **Why trust it more than the other ideas?**
 - **It passed the honest exam.** After the rule was frozen, I tried it on the years before, which it had never seen:
   July 2016 to June 2019, with Coinbase's prices, buying ETH. The 26 crashes in rising markets (none in 2018) made:
 
-  | Years it had never seen | Calls | 1 minute after the call | 5 minutes after | 20 minutes after |
-  |---|---|---|---|---|
-  | 2016 (from July) | 2 | -4.7% | -4.3% | -5.1% |
-  | 2017 | 17 | +6.2% | +6.4% | +2.5% |
-  | 2019 (until June) | 7 | +1.7% | +1.9% | +0.9% |
-  | **All** | **26** | **+4.2%, 77% won** | **+4.4%, 65% won** | **+1.5%, 73% won** |
+  | Years it had never seen | Calls | In two halves | All after 5 minutes |
+  |---|---|---|---|
+  | 2016 (from July) | 2 | -4.5% | -4.3% |
+  | 2017 | 17 | +5.3% | +6.4% |
+  | 2019 (until June) | 7 | +1.3% | +1.9% |
+  | **All** | **26** | **+3.5%, 69% won** | **+4.4%, 65% won** |
 
 - **Every coin did it.** The same 38 calls, 5 minutes late: ETH +2.8%, SOL +3.6%, XRP +4.1%, LINK +5.0%, ADA +5.2%,
   AVAX +5.3%, DOGE +7.1%.
-- **A second exchange agrees.** With Coinbase's prices the same 38 calls made +4.5% when bought 1 minute after the call
-  (82% won), +3.6% after 5 minutes (71%) and +2.4% after 20 (61%). In the latest crashes, the big SOL pool on Solana had
-  the same prices within 1%.
+- **The harder a coin fell, the more it sprang back.** Of the 20 most traded coins, the three that fell least made +2.0%,
+  the three that fell most +7.7%. It was the same with 10, 15, 30 or 40 coins to choose from (+7.0% to +8.1%), and
+  without the best three calls (+5.8%, 91% won).
+- **A second exchange agrees.** With Coinbase's own prices, in the 30 calls with enough coins there, the three that fell
+  hardest made +6.3% (93% won) and SOL or ETH +4.4% (77% won).
 - **It doesn't hang on the exact settings.** 15 other versions (1, 2, 4 or 8 hours, other limits, one coin instead of
   three) made +2.3% to +6.9%, and selling after 1, 2, 8, 12, 24 or 72 hours was positive too. If you miss the time to
   sell, later that day was about as good.
-- **The deeper the crash, the stronger the bounce:** 30% beyond the limit, +7.5% and 17 of 19 won.
+- **The deeper the crash, the stronger the bounce:** with SOL, 30% beyond the limit, +7.5% and 17 of 19 won.
 
 **What to expect**
-- **It's rare:** about 5 calls a year, none in 2022, at any hour of the day or night.
-- **It often gets worse first.** In 1 of 5 crashes it fell another 8% or more after the call, once 24%. Stop-losses of
-  3% to 8% took away almost the whole gain, so only use money that can sit through that, and never borrowed money.
-- **Some calls lose a lot.** The worst of all 64 lost 13% (January 2017), the second worst 8%.
+- **It's rare:** about 5 calls a year, none in 2022, at any hour of the day or night. The dip caller must be running at
+  that moment, so [keep the computer awake](#run-247-on-your-own-computer).
+- **It often gets worse first.** In 1 of 5 crashes it fell another 8% or more after the call, three times by more than
+  20% (4 hours after the call, those three stood at -8%, -1% and +9%). Stop-losses of 3% to 8% took away almost the
+  whole gain, so only use money that can sit through that, and never borrowed money.
+- **Some calls lose a lot.** The worst of all 64 lost 13% (January 2017), the second worst 9%. A single coin can lose far
+  more than SOL.
 - **In falling markets it made about nothing:** 18 crashes since 2019, +0.6% on average over 7 coins, half of them won,
-  and +0.3% in the 10 before that. SOL alone made +2% (15 crashes, 8 won), which may well be luck. So these are only
-  shown and scored, to see whether it holds up.
-- **The tests are kinder than real life.** I found the rule by looking at the years since 2019. Wild years (2017, 2021)
-  did a good part of the work, and 64 calls are not many. It's frozen in `memebot/crash.py` since December 24, 2026.
-  Only calls after that day count as proof.
+  and +0.3% in the 10 before that. SOL alone made +2%, and so did the coins that fell hardest, which may well be luck.
+  So these are only shown and scored, to see whether it holds up.
+- **The tests are kinder than real life.** I found the rule, the coins and the two halves by looking at the years since
+  2019. Wild years (2017, 2021) did a good part of the work, and 64 calls are not many. It's all frozen in
+  `memebot/crash.py` since December 24, 2026. Only calls after that day count as proof.
 
-A practice account of $1,000 follows every call: `/crash` shows it, and how close the next one is.
+Three practice accounts of $1,000, one for each way, follow every call: `/crash` shows them, and how close the next one
+is.
 Commands: `/crash`, `/crash off`, `/crash on`, `/crash reset 500` (start again with 500 dollars).
 Without Telegram: `python -m memebot.crash`. The account is saved in `crash_calls.json`.
 
