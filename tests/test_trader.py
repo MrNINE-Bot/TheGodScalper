@@ -1,9 +1,11 @@
 """The crash trader: buys and sells like the calls of quick.py, and never loses track of real money."""
 import base64
 import html
+import json
 import logging
 import random
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -469,6 +471,55 @@ def test_the_hourly_look_around(world, monkeypatch):
     for hour in range(25):
         w.bot.look_around(w.api.now + hour * 3600)
     assert len(w.heard("Please send about 0.05 SOL")) == 2       # once a day
+
+
+def test_the_weekly_sign_of_life(world, monkeypatch):
+    monkeypatch.setattr(T.time, "localtime", T.time.gmtime)
+    w = world()
+    w.api.SPOT, w.api.ask = "", lambda url, tries: T.time.time() * 1000
+    start = w.bot.week["t"]
+    assert 0 < w.api.now - start < 6 * 60 and w.bot.week["minutes"] >= 2
+    noon = (start // 86400 + 7) * 86400 + 12 * 3600 + (86400 if start % 86400 > 12 * 3600 else 0)
+    w.bot.look_around(noon - 86400)                      # not even a week yet
+    w.bot.look_around(noon + 10 * 3600)                  # at night
+    w.bot.on = False
+    w.bot.look_around(noon)                              # switched off
+    assert w.sent == []
+    w.bot.on, w.bot.week["minutes"] = True, int((noon - start) / 60) - 90
+    deep = w.bot.week["deep"]
+    assert 0 < deep < 10 and w.bot.week["coin"] in COINS
+    w.bot.look_around(noon)
+    text, = w.sent
+    assert "The crash trader is running" in text and "No call since the last time. The closest was " in text
+    assert "Practice account: $1,000.00" in text and "didn't look" not in text
+    w.bot.look_around(noon + 3600)
+    assert len(w.sent) == 1                              # only once
+    w.bot = w.start()                                    # and it doesn't forget that
+    w.bot.look_around(noon + 6 * 86400)
+    assert len(w.sent) == 1 and w.bot.week == dict(t=noon, minutes=0)
+
+
+def test_the_weekly_message_after_calls_and_with_a_sleeping_pc(world, monkeypatch):
+    monkeypatch.setattr(T.time, "localtime", T.time.gmtime)
+    w = world()
+    w.api.SPOT, w.api.ask = "", lambda url, tries: T.time.time() * 1000
+    w.go(95)
+    begin, seen = w.bot.week["t"], w.bot.week["minutes"]
+    assert seen >= 40 and w.bot.week["deep"] > 18        # it looked while the prices crashed
+    w.sent.clear()
+    noon = (begin // 86400 + 9) * 86400 + 12 * 3600
+    w.bot.look_around(noon)
+    text, = w.sent
+    assert "SOL: +" in text and "DOGE: +" in text and "closest" not in text and "2 of 2 calls won" in text
+    assert f"For {(noon - begin - seen * 60) / 3600:.0f} of {(noon - begin) / 3600:.0f} hours I didn't look" in text
+    file = Path(w.path)                                  # a file from before this message existed
+    x = json.loads(file.read_text(encoding="utf-8"))
+    del x["week"]
+    file.write_text(json.dumps(x), encoding="utf-8")
+    w.bot = w.start()
+    assert w.bot.week == {} and not w.bot.damaged and len(w.bot.past) == 2
+    w.bot.look_around(noon + 30 * 86400)
+    assert len(w.sent) == 1
 
 
 def test_the_safety_stop(world):

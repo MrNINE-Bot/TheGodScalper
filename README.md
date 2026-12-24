@@ -685,7 +685,8 @@ Jupiter offers at that moment) and uses real money only after you switch it on.
 3. Send `/start` to the new bot. `/status` shows how close a crash is.
 
 Leave it on: a PC that sleeps can't buy or sell. The program keeps Windows awake, but not with the lid closed. Run it on
-one PC only.
+one PC only. Calls are rare, so **once a week it tells you that it's still running**: how close a crash was, how many hours
+the PC was off, and the account. If that message stops coming, the program isn't running any more.
 
 **Real money, only if you want that**
 1. On the PC, in the Phantom extension of your browser, [add a new account](https://help.phantom.com/hc/en-us/articles/28355310978067-How-to-add-a-new-account-or-wallet-to-Phantom-after-initial-setup)

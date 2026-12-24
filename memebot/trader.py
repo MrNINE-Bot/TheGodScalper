@@ -39,6 +39,7 @@ from .trend import pct
 log = logging.getLogger("trader")
 
 STATE_FILE, KEY_FILE, TOKEN_FILE = "trader.json", "trader_wallet_key.txt", "trader_token.txt"
+WEEK = 7 * 86400
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,8 @@ SAFE = Safety()
 class Trader(QuickCrashes):
     """Finds the crashes like QuickCrashes does, once a minute, and swaps every few seconds while there is something
     to swap. A lot is what it holds of a coin; one that was called with real money stays real until it's sold."""
-    NAME, KEEP = "status", ("on", "live", "limit", "address", "mark", "minute", "last", "usd0", "cash", "lots", "past")
+    NAME, KEEP = "status", ("on", "live", "limit", "address", "mark", "minute", "last", "usd0", "cash", "lots", "past",
+                            "week")
 
     def __init__(self, send=print, path: str | None = STATE_FILE, api=None, swaps=None, opener=None):
         self.opener, self.wallet = opener or open_wallet, None
@@ -83,9 +85,11 @@ class Trader(QuickCrashes):
         self.live, self.limit = False, 0.0               # real money, and how much of it at most
         self.address = ""                                # the wallet it was switched on for
         self.mark = 0                                    # the safety stop counts finished calls from here on
+        self.week: dict = {}                             # since the last weekly message, see watched()
 
     def read(self, x: dict):
         super().read(x)
+        self.week = dict(x.get("week") or {})            # files from before December 25, 2026 don't have it
         self.live, self.limit, self.address, self.mark = (bool(x["live"]), float(x["limit"]), str(x["address"]),
                                                           int(x["mark"]))
 
@@ -126,6 +130,41 @@ class Trader(QuickCrashes):
         """The practice account, its coins at the newest exchange prices."""
         return self.cash + sum(x["tokens"] / 10 ** COINS[c][1] * self.now.get(c, x["px"][-1])
                                for c, x in self.lots.items() if not x.get("live"))
+
+    # ---------- the weekly sign of life ----------
+    def check(self, now: float | None = None) -> bool:
+        now = now or time.time()
+        before = self.checked or max(self.minute.values(), default=int(now // 60) - 2)
+        done = super().check(now)
+        if done:
+            self.watched(before)
+        return done
+
+    def watched(self, before: int):
+        """Calls come on about 13 days a year. So it keeps for a weekly message since when it counts, how many minutes
+        it has looked at, and how close the coins came to a call."""
+        with self.lock:
+            w = self.week
+            w["minutes"] = w.get("minutes", 0) + min(self.checked - before, RULE.too_late)
+            w.setdefault("t", (self.checked + 1 - w["minutes"]) * 60)
+            for c in COINS:
+                if (q := self.depth(c, self.checked)) and q[0] > w.get("deep", 0.0):
+                    w |= dict(deep=q[0], coin=c, at=(self.checked + 1) * 60, fell=math.exp(-q[0] * q[2]) - 1,
+                              needs=math.exp(-RULE.steps[0] * q[2]) - 1)
+
+    def weekly(self, now: float) -> str:
+        w, hours = self.week, (now - self.week["t"]) / 3600
+        calls, away = [p for p in self.past if p["t"] >= w["t"]], hours - w["minutes"] / 60
+        out = ["👋 <b>The crash trader is running.</b> I tell you once a week, because calls are rare (about 13 days a "
+               "year)."]
+        out += [f"⚡ {clock(p['t'])} {p['coin']}: {esc(self.result(p))}" for p in calls[-8:]]
+        if not calls and "coin" in w:
+            out.append(f"No call since the last time. The closest was {w['coin']} on {clock(w['at'])}: {w['fell']:.1%} "
+                       f"within an hour. A call needs about {w['needs']:.0%}, and Bitcoin has to fall with it.")
+        if away >= 2:
+            out.append(f"😴 For {away:.0f} of {hours:.0f} hours I didn't look: the PC was off or asleep, the internet was "
+                       "gone, or I was switched off. I miss a crash at such a time.")
+        return "\n".join(out + [self.results(self.live), "If this message stops coming, I'm not running any more."])
 
     # ---------- swapping ----------
     def run(self, stop: threading.Event):
@@ -593,7 +632,14 @@ class Trader(QuickCrashes):
                   + ("" if self.on else ", but it's off (/on)") + f".\n{line}")
 
     def look_around(self, now: float):
-        """Once an hour: is there enough SOL for the fees? And a PC with a wrong clock sees the crashes too late."""
+        """Once an hour: is there enough SOL for the fees? Is the weekly message due? And a PC with a wrong clock sees
+        the crashes too late."""
+        if (self.on and self.week and not self.lots and now >= self.week["t"] + WEEK
+                and 9 <= time.localtime(now).tm_hour < 21):
+            self.send(self.weekly(now))
+            with self.lock:
+                self.week = dict(t=now, minutes=0)
+                self.save()
         if self.live and now >= self.warned + 86400:
             try:
                 line = self.look()
@@ -687,7 +733,8 @@ HELP = ("🤖 <b>Crash trader</b>\nWhen a big coin crashes within an hour and Bi
         "/live 100 - switch to real money, at most $100\n/practice - back to practice money\n"
         "/test - swap $2 of real money into SOL and back\n/off - buy nothing new\n/on - start again\n"
         "/sell - sell everything I hold now\n/reset 1000 - a new practice account\n/help - this message\n\n"
-        "The PC must stay on: a sleeping PC can't buy or sell. No command can send money out of the wallet.")
+        "The PC must stay on: a sleeping PC can't buy or sell. Once a week I tell you that I'm still running. No "
+        "command can send money out of the wallet.")
 MENU = [("status", "How close a crash is, and the results"), ("live", "Real money, e.g. /live 100"),
         ("practice", "Back to practice money"), ("test", "Swap $2 into SOL and back"), ("off", "Buy nothing new"),
         ("on", "Start again"), ("sell", "Sell everything now"), ("reset", "New practice account"),
