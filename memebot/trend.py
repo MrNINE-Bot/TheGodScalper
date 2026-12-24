@@ -12,7 +12,8 @@ FULL VERSION (would need a futures account)
    BTC, ETH and SOL, so a rise of the whole market doesn't hurt.
 
 SIMPLE VERSION (plain coins, no futures): the trend rule for BTC, ETH and SOL only, and only on rises.
-While a coin isn't rising, its money waits in dollars.
+While a coin isn't rising, its money waits in dollars. All of it waits while the whole market is falling:
+while Bitcoin is below its average price of the last 200 days.
 
 Fees, slippage and hourly funding are charged like in real life. Runs inside the dip caller (/trend),
 or by itself:  python -m memebot.trend
@@ -68,11 +69,13 @@ class Rule:
     hedge: tuple = ("BTC", "ETH", "SOL")
     only: tuple = ()                 # just these coins instead of the most traded ones
     falls: bool = True               # bet on falls too
+    market: int = 0                  # days: hold coins only while BTC is above its average price of that time
 
 
 RULE = Rule()
 SIMPLE = Rule(only=("BTC", "ETH", "SOL"), falls=False, coin_cap=0.40, risk=0.40, max_scale=4.0,
-              trend_share=1.0, new_share=0.0, max_gross=1.0, min_order=1.0, cost=0.003, cost_big=0.003)
+              trend_share=1.0, new_share=0.0, max_gross=1.0, min_order=1.0, cost=0.003, cost_big=0.003,
+              market=200)
 
 
 class Series:
@@ -164,8 +167,11 @@ def new_part(S: dict, today: int, rule: Rule = RULE) -> dict:
     return out
 
 
-def targets(S: dict, today: int, rule: Rule = RULE) -> tuple[dict, dict]:
-    """Share of the account to hold in every coin today (+ = bet on a rise, - = on a fall), and the parts."""
+def targets(S: dict, today: int, rule: Rule = RULE, above: float = 0.0) -> tuple[dict, dict]:
+    """Share of the account to hold in every coin today (+ = bet on a rise, - = on a fall), and the parts.
+    above: how far BTC is above its long average (see TrendAccount.market), for rules that ask for it."""
+    if rule.market and above < 0:
+        return {}, {"new": {}, "scale": 0.0}
     tr, k = trend_part(S, today, rule)
     new = new_part(S, today, rule) if rule.new_share else {}
     out: dict = {}
@@ -321,8 +327,8 @@ class TrendAccount:
             try:
                 x = json.loads(Path(path).read_text(encoding="utf-8"))
                 self.books = {k: Book(rule, saved=x["books"][k]) for k, (_, rule) in self.NAMES.items()}
-                self.on, self.t0, self.day, self.t_fund, self.btc0, self.new = (
-                    x["on"], x["t0"], x["day"], x["t_fund"], x["btc0"], x["new"])
+                self.on, self.t0, self.day, self.t_fund, self.btc0, self.new, self.above = (
+                    x["on"], x["t0"], x["day"], x["t_fund"], x["btc0"], x["new"], x.get("above"))
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
                 log.error("%s can't be read (%s): starting new practice accounts", path, type(e).__name__)
                 os.replace(path, path + ".bad")
@@ -333,10 +339,11 @@ class TrendAccount:
         self.on, self.t0 = True, time.time()
         self.day = self.t_fund = self.btc0 = None        # last day done, last funding time, first BTC price
         self.new: list = []                              # new coins it bets against
+        self.above = None                                # how far BTC was above its long average
 
     def save(self):
         if self.path:
-            x = {k: getattr(self, k) for k in ("on", "t0", "day", "t_fund", "btc0", "new")}
+            x = {k: getattr(self, k) for k in ("on", "t0", "day", "t_fund", "btc0", "new", "above")}
             x["books"] = {k: b.saved() for k, b in self.books.items()}
             Path(self.path + ".tmp").write_text(json.dumps(x), encoding="utf-8")
             os.replace(self.path + ".tmp", self.path)
@@ -371,6 +378,14 @@ class TrendAccount:
             raise ConnectionError(f"only {len(S)} coins loaded")
         return S, today - start
 
+    def market(self, now: float) -> float:
+        """How far BTC opened above its average price of the last 200 days (0.1 = 10%). Below 0: a falling market."""
+        days = SIMPLE.market
+        opens = [x[1] for x in self.api.candles("BTC", int(now // DAY) - days + 1, now) if x[1] > 0]
+        if len(opens) < 0.9 * days:
+            raise ConnectionError("BTC's prices of the last 200 days are missing")
+        return opens[-1] / math.exp(sum(map(math.log, opens)) / len(opens)) - 1
+
     def funding_due(self, now: float) -> dict:
         """{coin: funding rates added up since the last time}. Slow: one request per bet."""
         since = self.t_fund
@@ -399,7 +414,8 @@ class TrendAccount:
         self.busy = True
         try:
             S, i = self.load(now)
-            want = {k: targets(S, i, rule) for k, (_, rule) in self.NAMES.items()}
+            above = self.market(now)
+            want = {k: targets(S, i, rule, above) for k, (_, rule) in self.NAMES.items()}
             t = max(now, time.time())
             due = self.funding_due(t)
             px = self.api.coins()
@@ -409,7 +425,7 @@ class TrendAccount:
                 for k, b in self.books.items():
                     b.rebalance(want[k][0], px, self.api.spread)
                     b.close_day(today, px)
-                self.px, self.day, self.new = px, today, sorted(want["full"][1]["new"])
+                self.px, self.day, self.new, self.above = px, today, sorted(want["full"][1]["new"]), above
                 self.btc0 = self.btc0 or px.get("BTC")
                 self.save()
         finally:
@@ -445,6 +461,8 @@ class TrendAccount:
             if part:
                 show = ", ".join(f"{esc(c)}{'🆕' if c in self.new else ''} {abs(v):.0%}" for v, c in part[:8])
                 lines.append(f"{title}: {show}{f' and {len(part) - 8} more' if len(part) > 8 else ''}")
+        if not lines and b.rule.market and (self.above or 0) < 0:
+            return f"All in dollars: the market is falling (BTC is {-self.above:.0%} below its 200-day average)."
         if not lines:
             return "No bets open." if b.rule.falls else "All in dollars: BTC, ETH and SOL aren't rising."
         if not b.rule.falls and b.cash > 0.01 * total:
@@ -516,7 +534,8 @@ class TrendAccount:
 
 ABOUT = ("<b>Full version</b>: bets on 2-8 week trends, up and down, in the 30 most traded coins, and on falls of "
          "brand-new coins 🆕. For real it would need a futures account.\n"
-         "<b>Simple version</b>: holds BTC, ETH and SOL only while they rise. Plain coins are enough.\n"
+         "<b>Simple version</b>: holds BTC, ETH and SOL only while they rise, and nothing while the whole market "
+         "falls (BTC below its 200-day average). Plain coins are enough.\n"
          "Test results: README, \"Trend accounts\". Stop: /trend off, start again: /trend reset 500")
 
 

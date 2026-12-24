@@ -381,24 +381,25 @@ on Hyperliquid's free public prices. It has no way to place real orders. You get
   - **New coins** 🆕: it bets on a fall of every coin listed 4-63 days ago, because most of them sink once the
     hype is over. The same money goes into BTC, ETH and SOL, so a rise of the whole market doesn't hurt.
 - **Simple version** (plain coins are enough, any amount): holds BTC, ETH and SOL only while they're rising.
-  The rest waits in dollars.
+  The rest waits in dollars. All of it waits while the whole market is falling, which means: while Bitcoin is below
+  its average price of the last 200 days.
 
 Tested on past prices, after fees, slippage and funding:
 
 | Year | Full version | Simple version | Just holding BTC |
 |---|---|---|---|
-| 2016 | | +59% | +126% |
+| 2016 | | +58% | +126% |
 | 2017 | | +602% | +1324% |
-| 2018 | | -21% | -73% |
-| 2019 | | +39% | +94% |
-| 2020 | +14% | +163% | +305% |
-| 2021 | +26% | +114% | +59% |
-| 2022 | +5% | -30% | -64% |
-| 2023 | +41% | +94% | +156% |
-| 2024 | +22% | +25% | +121% |
+| 2018 | | -2% | -73% |
+| 2019 | | +19% | +94% |
+| 2020 | +14% | +143% | +305% |
+| 2021 | +26% | +83% | +59% |
+| 2022 | +5% | 0% | -64% |
+| 2023 | +41% | +79% | +156% |
+| 2024 | +22% | +28% | +121% |
 | 2025 | +35% | +7% | -6% |
-| 2026 | +20% | +4% | -46% |
-| **Worst drop on the way** | **-18%** | **-41%** | **-84%** |
+| 2026 | +20% | +10% | -46% |
+| **Worst drop on the way** | **-18%** | **-27%** | **-84%** |
 
 Full version: a $1,000 account on Gate.io prices until 2022 (only coins that still exist, funding unknown) and
 on KuCoin prices from 2023 (717 coins, including the 208 that were removed later). Simple version: Coinbase
@@ -409,6 +410,11 @@ prices, 0.3% per trade.
 - On Hyperliquid's own prices, with the funding really paid there and the coins removed since then, the full version
   made +35% a year since April 2023 (2023 +13%, 2024 +39%, 2025 +54%, 2026 +24%). Its worst drop was 12%.
 - It still works when it trades a day late, or when every trade costs three times as much.
+- 00:00 UTC is no lucky pick. Traded at each of the 24 hours of the day, the full version always made money: +18% to
+  +32% a year since October 2024, +24% on average (+29% at 00:00). The simple version made +50% to +59% since 2016.
+- The simple version's rule for falling markets (added on December 24, before its first trade) hardly changed the
+  yearly result, but its worst drop was 41% without it. It helped with 100 to 300 days, at every hour, and also with
+  the coins that were the most traded ones at the time instead of today's big three.
 - Other researchers found that following trends worked in the 20 most traded coins, after fees:
   [Catching Crypto Trends](https://ideas.repec.org/p/chf/rpseri/rp2580.html).
 
@@ -417,8 +423,8 @@ prices, 0.3% per trade.
 - It's slow: the full version lost money in about 1 month out of 4, so one month proves nothing. The rule is
   frozen in `memebot/trend.py` since December 24, 2026. Only results after that day count, and it takes about
   a year to be sure.
-- In falling markets the simple version mostly waits in dollars, but false starts still cost it 21% in 2018
-  and 30% in 2022. On the day it started here, it was 100% in dollars.
+- In falling markets the simple version waits in dollars, all of 2022 for example. The price for that: it's late when
+  a new rise begins (2019, 2021). On the day it started here, it was 100% in dollars.
 - The full version needs about $1,000. With $300-500 many bets are smaller than the smallest order ($10), and
   the results got much worse. The simple version works with any amount, but +10% of $50 is still only $5.
 - For real, the full version means a futures exchange: borrowed money, and losses if a coin shoots up.
@@ -482,9 +488,17 @@ The same kind of coins bought at random moments in rising markets made nothing (
 - **Be there within 6 hours.** 12 hours late, about half of the bounce is gone.
 - **No stop-loss**: at 5% to 15% it made the results worse, at 20% no better. Selling each coin at +3% wins 8 out of
   10, but earns less than half as much.
-- The money is only at work on about 1 day in 9. In the tests since 2023, half of the money in good dips and half in
-  the full [trend account](#-trend-accounts-practice-money) did better than the trend account alone: +42% a year
-  instead of +29%, worst drop 7% instead of 10% (KuCoin's prices).
+- The money is only at work on about 1 day in 9, so it fits well with a
+  [trend account](#-trend-accounts-practice-money). In tests, with half of the money in each:
+
+  | | A year | Worst drop |
+  |---|---|---|
+  | Good dips + full version (futures), since 2023 | +42% | -7% |
+  | Good dips + simple version (plain coins), since July 2019 | +43% | -15% |
+  | The same, but buying only SOL on dips, since September 2021 | +24% | -14% |
+  | Just holding BTC, since July 2019 | +22% | -77% |
+  | Just holding BTC, since September 2021 | 0% | -77% |
+
 - The rule is frozen in `memebot/gooddip.py` since December 24, 2026. Only calls after that day count as proof, so
   follow them with practice money first.
 

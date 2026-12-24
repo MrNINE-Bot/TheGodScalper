@@ -152,6 +152,7 @@ class FakeApi:
 
     def __init__(self, S, rate=0.0):
         self.S, self.rate, self.fail, self.calls, self.spread = S, rate, False, 0, {}
+        self.before = 10.0                                             # BTC's price in the time before these days
         self.px = {c: s.c[99] for c, s in S.items()}
 
     def coins(self, tries=6):
@@ -162,7 +163,8 @@ class FakeApi:
     def candles(self, c, start, now):
         self.calls += 1
         s = self.S[c]
-        return [[(s.start + i) * DAY, s.o[i], s.c[i], s.v[i]] for i in range(100) if s.o[i]]
+        old = [[d * DAY, self.before, self.before, 5e6] for d in range(start, s.start)]
+        return old + [[(s.start + i) * DAY, s.o[i], s.c[i], s.v[i]] for i in range(100) if s.o[i]]
 
     def funding(self, c, since, now):
         return [[h * 3600.0, self.rate] for h in range(math.ceil(since / 3600), int(now // 3600) + 1)]
@@ -198,6 +200,43 @@ def test_the_first_day(world, tmp_path):
     b = T.TrendAccount(path=str(tmp_path / "acc.json"), api=api)       # a restart keeps everything
     assert (b.day, b.new, b.t_fund, b.btc0) == (a.day, a.new, a.t_fund, a.btc0)
     assert {k: x.saved() for k, x in b.books.items()} == {k: x.saved() for k, x in a.books.items()}
+
+
+def test_the_simple_version_holds_nothing_while_the_market_falls(world, tmp_path):
+    a, api, sent, clock = world
+    api.before = 1000.0                                                # BTC rises, but it was far higher before
+    a.daily(NOW)
+    assert a.market(NOW) == pytest.approx(-0.56, abs=0.01) and a.above == a.market(NOW)
+    assert not a.books["simple"].pos and a.books["simple"].cash == 1000 and "BTC" in a.books["full"].pos
+    assert "All in dollars: the market is falling (BTC is 56% below its 200-day average)" in sent[0]
+    b = T.TrendAccount(path=str(tmp_path / "acc.json"), api=api)
+    assert b.above == a.above and "the market is falling" in b.status()
+    api.before, clock[0] = 10.0, NOW + DAY                             # a rising market: it buys
+    a.daily(clock[0])
+    assert "BTC" in a.books["simple"].pos and "Holds: BTC" in sent[1]
+    api.before, clock[0] = 1000.0, NOW + 2 * DAY                       # and it sells when the market turns
+    a.daily(clock[0])
+    assert not a.books["simple"].pos and "the market is falling" in sent[2]
+
+
+def test_files_of_the_first_version_can_still_be_read(world, tmp_path):
+    a, api, _, _ = world
+    a.daily(NOW)
+    f = tmp_path / "acc.json"
+    x = json.loads(f.read_text(encoding="utf-8"))
+    del x["above"]
+    f.write_text(json.dumps(x), encoding="utf-8")
+    b = T.TrendAccount(path=str(f), api=api)
+    assert b.day == a.day and b.above is None and "Holds: BTC" in b.status()
+
+
+def test_no_trades_without_bitcoins_long_history(world):
+    a, api, sent, _ = world
+    real = api.candles
+    api.candles = lambda c, start, now: real(c, max(start, TODAY - 99), now)
+    with pytest.raises(ConnectionError):
+        a.daily(NOW)
+    assert not a.books["full"].pos and a.day is None and not sent
 
 
 def test_the_next_day_reports_the_change(world):
