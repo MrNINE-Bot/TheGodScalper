@@ -16,27 +16,37 @@ Each strategy's own rules, replayed on recorded coins (December 2026), after fee
 | 🎓 Just graduated (`/focus graduated`) | 181 | **-11%** (±4) | 37% |
 | 👑 Copying wallets that had made money before | 3,177 | **-7%** | |
 | 📈 Momentum (`/focus momentum`) | 110 | **-6%** (±4) | 37% |
-| 📉 Dip caller's dip calls | | **-5%** | |
+| 📉 Dip caller's small-coin dips | | **-5%** | |
 | Default filters in `config.toml` | 58 | **-4%** (±4) | 43% |
 | 🏃 Runner mode | 185 | **-1%** (±7) | 28% |
 | 🎓 Graduation mode, past coins it was built on | 104 | +11% (±3) | 76% |
-| 🎓 Graduation mode, **new coins** | 70 | **-2%** (±5) | 57% |
+| 🎓 Graduation mode, **new coins** | 106 | **-1%** (±4) | 62% |
 
 **None of these is proven to make money, so keep the bot in paper mode.** The number in brackets is the
 margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
 shows the same results next to each choice.
 
-**What did hold up, over years of data:** following the trends of big coins, once a day. It's slower and
-less exciting than sniping. Two practice accounts follow it: see [Trend accounts](#-trend-accounts-practice-money).
+**What did hold up, over years of data:** two slower ideas with bigger coins. Both run in the
+[dip caller](#-dip-caller-separate-alert-only-bot), with practice money:
+- 🟢 [Good dips](#-good-dips-calls-for-bigger-coins): when many strong coins fall hard at once in a rising market,
+  buy them and sell 3 days later. About +4% to +7% per call after costs, 7 out of 10 won, but only 5 to 18 times a
+  year, and never while the market is falling.
+- 📈 [Trend accounts](#-trend-accounts-practice-money): follow the trends of big coins, once a day.
 
 Also tried and dropped:
 - buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the hour)
 - buying slow climbers just before they graduate (about 0%, ±6)
-- buying dips in older coins (the bounce only just covers the fees)
+- buying dips in older pump.fun coins (the bounce only just covers the fees)
+- buying one bigger coin after a hard drop (a coin toss, unless many others drop at the same time)
+- buying whenever the whole market crashes (about 0% in rising markets, and a loss in falling ones: from 2017 to
+  2020 only 1 in 5 of those won)
+- the good-dip rule on 4 to 8 hours instead of a day, for more calls (the bounce is too small for the costs)
+- holding memecoins only while they rise (+9% a year, no better than luck)
 - collecting pump.fun's holder rewards: a few fast bots with 2+ SOL per coin earned from it, until others
   started taking a share of their payouts on Dec 23, 2026. Buying ahead of those bots lost about 3%
 - providing liquidity to earn the fees of fake volume (-13% an hour)
-- providing liquidity for young coins on Meteora (about 0% per position: the fees only just cover the losses)
+- providing liquidity on Meteora, for coins of any size or age, or like the best providers do (about 0% per
+  position: the fees only just cover the losses)
 - holding only SOL, while it is above its 50-day average (since 2024 -10%, against -42% for just holding
   it: a brake, not a money maker)
 - relaunches of the same coin, stop losses of 10-50% on graduated coins, and "smart" early buyers
@@ -102,9 +112,9 @@ The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all 
 | The bot (3 s and 2 s) | **+11%** (±3) | 76% | 6% |
 | Coins it skipped | -1% to -3% | | |
 
-The rule was built on these coins, so this table flatters it. **The first 70 new coins** (30 live, 40
-rebuilt from the chain for days it never saw) averaged **-2% for the bot and -4% for a person**, and 15 of
-them lost more than half. The coins it skipped did just as well, so the score does not find better coins:
+The rule was built on these coins, so this table flatters it. **The first 106 new coins** (66 live, 40
+rebuilt from the chain for days it never saw) averaged **-1% for the bot and -2% for a person**, and 21 of
+them lost more than half. The coins it skipped did about as well, so the score hardly finds better coins:
 the pattern it learned belonged to the two days it was built on. `/grad` shows your own score.
 
 **Real SOL is locked until it's proven.** With `mode = "live"` it only practises, without spending
@@ -396,6 +406,8 @@ prices, 0.3% per trade.
 
 **Why trust it more than the other ideas?**
 - It was built on 2023-2026, and it also made money in the years before and on other exchanges.
+- On Hyperliquid's own prices, with the funding really paid there and the coins removed since then, the full version
+  made +35% a year since April 2023 (2023 +13%, 2024 +39%, 2025 +54%, 2026 +24%). Its worst drop was 12%.
 - It still works when it trades a day late, or when every trade costs three times as much.
 - Other researchers found that following trends worked in the 20 most traded coins, after fees:
   [Catching Crypto Trends](https://ideas.repec.org/p/chf/rpseri/rp2580.html).
@@ -415,11 +427,73 @@ prices, 0.3% per trade.
 Commands: `/trend`, `/trend off`, `/trend on`, `/trend reset 500` (start again with 500 dollars each).
 Without Telegram: `python -m memebot.trend`. The accounts are saved in `trend_account.json`.
 
+## 🟢 Good dips (calls for bigger coins)
+**One coin that drops is a coin toss. Many strong coins that drop hard together, in a rising market, usually bounce
+within 3 days.** The [dip caller](#-dip-caller-separate-alert-only-bot) looks at about 450 coins once an hour
+(KuCoin's free prices):
+
+1. 🌤 **Is the market rising?** Only while Bitcoin is above its average price of the last 200 days. Below it, dips
+   lost money, so there are no calls. It tells you when that changes.
+2. 🟢 **First half:** at least a third of all strongly rising coins (and at least 5) lost far more in 24 hours than
+   they usually move in a day. It names **5 coins to buy in equal parts**, the most traded ones that dropped.
+3. 🟢🟢 **Second half:** at least half of them did. This is the stronger call. Sometimes both come at once.
+4. ⏰ **3 days later** it tells you to **sell them**.
+
+Each call also lists which of the coins you can buy with a Solana wallet, with their addresses. Every call is
+followed with a practice account of $1,000 (half of it per step), so `/gooddip` shows how the calls really do.
+
+Tested on KuCoin's prices, bought 1 hour after the call, 0.3% cost per trade:
+
+| Year | First half: calls, average | Second half: calls, average | Account |
+|---|---|---|---|
+| 2020 | 9, +1.0% | 8, +3.9% | +20% |
+| 2021 | 18, +4.0% | 15, +10.5% | +189% |
+| 2022 | none (falling market) | none | 0% |
+| 2023 | 16, +5.6% | 9, +4.6% | +84% |
+| 2024 | 12, +8.2% | 7, +11.5% | +129% |
+| 2025 | 14, +1.2% | 7, +3.4% | +20% |
+| 2026 | 5, +5.2% | 2, -4.8% | +7% |
+| **All** | **74, +4.2%, 69% won** | **48, +6.7%, 69% won** | worst drop **-21%** |
+
+The same kind of coins bought at random moments in rising markets made nothing (+0.3%).
+
+**Why trust it more than the other ideas?**
+- It gave about the same result on two other sets of prices. **KuCoin's futures since September 2024, with all the
+  coins that were removed later:** first half 22 calls, +4.1%, second half 9 calls, +7.8% (random moments: -0.5%).
+  **Coinbase from 2017 to 2019, years never used to build it:** 20 calls, +4.4%, and 19 calls, +5.3% (random
+  moments: +2.7% in those good years).
+- It doesn't hang on the exact settings: I tried 38 others (limits, number of coins, trading volume, 1 to 7 days
+  instead of 3, 100 to 300 days for Bitcoin's average) and every one stayed positive. The harder and wider the
+  drop, the stronger the bounce was.
+- Every part is needed. The same drop in a falling market lost 2% to 3%, a market crash without the strong coins
+  made nothing, and a strong coin that dropped alone was a coin toss.
+
+**What to expect**
+- **It's rare, and there are none in falling markets.** The longest wait was over a year (2022). `/gooddip` shows
+  how the market is and how close a call is.
+- **3 calls in 10 lose**, the worst one lost 16%. 2025 and 2026 were weaker than the years before.
+- **The tests are kinder than real life.** I found the rule by looking at these same years, and I added the part about
+  Bitcoin's average last, after 2022 and 2026 had lost money without it. Count on clearly less.
+- **Be there within 6 hours.** 12 hours late, about half of the bounce is gone.
+- **No stop-loss**: at 5% to 15% it made the results worse, at 20% no better. Selling each coin at +3% wins 8 out of
+  10, but earns less than half as much.
+- With only SOL in your wallet: buy SOL only if the call says that SOL itself is rising strongly (+6% on average, 7 of
+  10 won). If not, only about 4 of 10 won.
+- The money is only at work on about 1 day in 9. In the tests since 2023, half of the money in good dips and half in
+  the full [trend account](#-trend-accounts-practice-money) did better than the trend account alone: +42% a year
+  instead of +29%, worst drop 7% instead of 10% (KuCoin's prices).
+- The rule is frozen in `memebot/gooddip.py` since December 24, 2026. Only calls after that day count as proof, so
+  follow them with practice money first.
+
+Commands: `/gooddip`, `/gooddip off`, `/gooddip on`, `/gooddip reset 500` (start again with 500 dollars).
+Without Telegram: `python -m memebot.gooddip`. The account is saved in `good_dips.json`.
+
 ## 📉 Dip caller (separate alert-only bot)
 A second, separate Telegram bot that **only sends alerts, it never buys or sells**.
-It watches pump.fun coins **after they graduate to PumpSwap** (straight from the chain,
-free RPC) and makes two kinds of calls: 🎓 graduation calls and 📉 dip calls. It also runs the practice
-[trend accounts](#-trend-accounts-practice-money).
+- 🟢 [Good dips](#-good-dips-calls-for-bigger-coins) in bigger coins: rare, and the best tested calls here
+- 🎓 Graduation calls and 📉 small-coin dips: pump.fun coins **after they graduate to PumpSwap** (straight from
+  the chain, free RPC). Tests: about zero, or a loss
+- 📈 The practice [trend accounts](#-trend-accounts-practice-money), one message a day
 
 ### 🎓 Graduation calls
 For about 5 minutes after a coin graduates, pump.fun's own "boost" money (about 17.6 SOL)
@@ -437,7 +511,7 @@ whether the calls really beat the rest. `/grads off` stops these calls.
 
 **🧪 Test calls: don't use real money on them yet.** On 510 recorded graduations (Dec 11-23, 2026)
 the 104 calls averaged +10% after fees with 75% winners, and the skipped coins averaged -3%. But:
-- the rule was built on those same coins, and **the first 70 new coins averaged -4%**
+- the rule was built on those same coins, and **the first 106 new coins averaged -2%**
 - **it does not win every day**: on Dec 11 the 11 calls lost 21% on average, while Dec 21, 22 and
   23 averaged +10%, +11% and +21%
 - about 1 call in 10 crashed 50% or more before the sell alert
@@ -445,7 +519,7 @@ the 104 calls averaged +10% after fees with 75% winners, and the skipped coins a
 The rule is frozen in `memebot/grad_rule.json`; only new coins count as proof. Every call says it's a
 test until your own scorecard has 100 finished calls that average clearly above zero.
 
-### 📉 Dip calls
+### 📉 Small-coin dip calls
 **Watch only: replayed on past coins, these lost about 5% each after fees.** `/dips off` stops them.
 A dip is called when a coin that ran up has pulled back and buyers are coming back:
 - it graduated at least 10 min ago and ran to at least 1.5x its graduation market cap
@@ -486,7 +560,7 @@ common on the free Helius plan when both bots share one key), or drops 3 times i
 both bots switch by themselves to the free public Solana RPC and try yours again after
 10 min. `/status` shows which one is in use ("via ... (backup)").
 
-Commands: `/status`, `/trend`, `/grads`, `/dips`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
+Commands: `/status`, `/gooddip`, `/trend`, `/grads`, `/dips`, `/stats`, `/rules`, `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 
 ## 🧠 Thesis on every buy
@@ -525,6 +599,8 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `executor.py` | paper fills or Jupiter swaps + RPC |
 | `reclaim.py` | closes empty token accounts, returns their deposits |
 | `gradmode.py`, `gradcalls.py` | graduation mode and the rule it trades |
+| `dipcaller.py` | the separate alert-only bot |
+| `gooddip.py`, `trend.py` | good-dip calls and trend accounts (practice money) |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
 | `telegram.py` | alerts + remote commands |
 | `bot.py` | main loop |

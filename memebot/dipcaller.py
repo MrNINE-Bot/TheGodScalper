@@ -4,7 +4,8 @@ It watches pump.fun coins after they graduate to PumpSwap (from the chain, free
 RPC websocket) and calls out a dip when a coin that ran up has pulled back and
 buyers are stepping in again. Every call is followed up 15 and 60 minutes later
 and scored, so /stats shows how good the calls really are. It also makes graduation
-calls (see gradcalls.py): coins with strong real demand right as they graduate.
+calls (see gradcalls.py): coins with strong real demand right as they graduate, and good-dip
+calls (see gooddip.py): rare days in rising markets when many strong bigger coins fall hard together.
 
 Run:  python -m memebot.dipcaller        (Windows: start_dipcaller.bat)
 Needs its OWN Telegram bot token (a second bot from @BotFather), in
@@ -25,6 +26,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .gooddip import GoodDips
 from .gradcalls import GradCaller, is_graduation
 from .trend import TrendAccount
 
@@ -359,7 +361,7 @@ class DipCaller:
         f = self.flow(p, now)
         st = self.stats_line()
         self.send(
-            f"📉➡️📈 <b>DIP CALL</b> {esc(name) or p.mint[:6]}\n"
+            f"📉➡️📈 <b>SMALL-COIN DIP CALL</b> {esc(name) or p.mint[:6]}\n"
             f"Down <b>{dip:.0f}%</b> from its high, bouncing "
             f"+{(p.price / p.low_since_peak - 1) * 100:.0f}% off the low\n"
             f"Market cap {p.price:,.0f} SOL (high {p.peak:,.0f}) | pool {p.liq:,.0f} SOL\n"
@@ -479,7 +481,8 @@ class DipCaller:
     def dips_command(self, arg: str) -> str:
         if arg.strip().lower() in ("on", "off"):
             self.dips_on = arg.strip().lower() == "on"
-        return f"📉 Dip calls are {'on' if self.dips_on else 'off'}. Switch with /dips on or /dips off."
+        return (f"📉 Small-coin dip calls are {'on' if self.dips_on else 'off'}. Switch with /dips on or /dips off. "
+                "The better tested dips: /gooddip")
 
     # ---------- chain stream ----------
     def stream(self, url: str, stop: threading.Event):
@@ -550,19 +553,22 @@ def esc(s) -> str:
 HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n"
         "🎓 <b>Graduation calls</b>: a coin just moved to PumpSwap with strong real demand. Buy within "
         "30 seconds or skip it, and sell when I tell you (about 4 minutes at most).\n"
-        "📉 <b>Dip calls</b>: a coin that ran up has pulled back and buyers are coming back. "
+        "🟢 <b>Good dips</b>: many strongly rising bigger coins fell hard on the same day, in a rising market. Buy, "
+        "and sell 3 days later. The best tested call here, but rare, and none while the market falls.\n"
+        "📉 <b>Small-coin dips</b>: a pump.fun coin that ran up has pulled back and buyers are coming back. "
         "Watch only: on past coins these lost money.\n"
         "📈 <b>Trend accounts</b>: practice money that follows the one idea that held up over years of "
         "tests. One message a day.\n\n"
-        "/status - what it's watching\n/trend - the practice accounts (/trend off, /trend on)\n"
+        "/status - what it's watching\n/gooddip - how close a good dip is, and its results (/gooddip off, on)\n"
+        "/trend - the practice accounts (/trend off, /trend on)\n"
         "/grads - graduation call scorecard (/grads off, /grads on)\n"
-        "/dips off - stop dip calls (/dips on)\n/stats - how good the dip calls have been\n"
-        "/rules - the dip rules\n/set NAME VALUE - change a rule, e.g. /set dipmin 40\n"
+        "/dips off - stop small-coin dip calls (/dips on)\n/stats - how good those have been\n"
+        "/rules - the small-coin dip rules\n/set NAME VALUE - change a rule, e.g. /set dipmin 40\n"
         "/pause - stop calling\n/resume - start again\n/help - this message")
-MENU = [("status", "What it's watching"), ("trend", "📈 Trend accounts (practice money)"),
-        ("grads", "Graduation call scorecard, on/off"),
-        ("dips", "Dip calls on/off"), ("stats", "How good the dip calls have been"),
-        ("rules", "The dip rules"), ("set", "Change a rule, e.g. /set dipmin 40"),
+MENU = [("status", "What it's watching"), ("gooddip", "🟢 Good dips: how close, and the results"),
+        ("trend", "📈 Trend accounts (practice money)"), ("grads", "Graduation call scorecard, on/off"),
+        ("dips", "Small-coin dip calls on/off"), ("stats", "How good those have been"),
+        ("rules", "The small-coin dip rules"), ("set", "Change a rule, e.g. /set dipmin 40"),
         ("pause", "Stop calling"), ("resume", "Start again"), ("help", "All commands")]
 
 
@@ -609,9 +615,10 @@ def main():
                                                   .replace("<code>", "").replace("</code>", "") + "\n",
                                                   flush=True))
     dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE, grads=GradCaller())
-    trend = TrendAccount(send=send)
+    trend, good = TrendAccount(send=send), GoodDips(send=send)
     if tg:
         tg.command("trend")(trend.command)
+        tg.command("gooddip")(good.command)
         tg.command("status")(lambda a: dc.status())
         tg.command("stats")(lambda a: dc.stats())
         tg.command("grads")(dc.grads_command)
@@ -637,6 +644,7 @@ def main():
     stop = threading.Event()
     threading.Thread(target=dc.stream, args=(url, stop), daemon=True).start()
     threading.Thread(target=trend.run, args=(stop,), daemon=True).start()
+    threading.Thread(target=good.run, args=(stop,), daemon=True).start()
     log.info("dip caller running (alerts only, never trades). Ctrl+C to stop.")
     try:
         tick = 0
