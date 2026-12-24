@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from .config import ConfigTypo, load_config
+from .telegram import any_window
 
 
 def repair_config(path: str, err: Exception):
@@ -26,6 +27,7 @@ def repair_config(path: str, err: Exception):
 
 
 def main():
+    any_window()
     ap = argparse.ArgumentParser(prog="memebot", description="Solana memecoin trading bot")
     ap.add_argument("-c", "--config", default="config.toml")
     ap.add_argument("--once", action="store_true", help="run a single scan cycle")

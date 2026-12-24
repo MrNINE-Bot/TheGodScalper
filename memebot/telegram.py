@@ -9,6 +9,7 @@ import html
 import logging
 import queue
 import re
+import sys
 import threading
 import time
 from pathlib import Path
@@ -74,6 +75,13 @@ def plain(text: str) -> str:
     """A message for the console: without tags, links written out."""
     text = re.sub(r'<a href="([^"]*)">(.*?)</a>', r"\2: \1", text)
     return html.unescape(re.sub(r"</?(?:b|i|code|pre)>", "", text))
+
+
+def any_window():
+    """Printing never fails: a window or file that can't show an emoji gets a "?" instead."""
+    for out in (sys.stdout, sys.stderr):
+        if hasattr(out, "reconfigure"):
+            out.reconfigure(errors="replace")
 
 
 def swap_link(give: str, get: str) -> str:

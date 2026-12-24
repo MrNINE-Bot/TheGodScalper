@@ -33,7 +33,7 @@ from .gooddip import clock, usd
 from .jupiter import NODES, NOT_SENT, Jupiter, SwapError, Wallet
 from .quick import COINS, RULE, QuickCrashes, names
 from .solkeys import load_keypair
-from .telegram import Telegram, esc, plain, swap_link
+from .telegram import Telegram, any_window, esc, plain, swap_link
 from .trend import pct
 
 log = logging.getLogger("trader")
@@ -695,6 +695,7 @@ MENU = [("status", "How close a crash is, and the results"), ("live", "Real mone
 
 
 def main():
+    any_window()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
     port = only_one()                                    # held until the program ends
     stay_awake()

@@ -32,7 +32,7 @@ from .crash import CrashCalls
 from .gooddip import GoodDips
 from .gradcalls import GradCaller, is_graduation
 from .quick import QuickCrashes
-from .telegram import plain
+from .telegram import any_window, plain
 from .trend import TrendAccount
 
 log = logging.getLogger("dipcaller")
@@ -592,6 +592,7 @@ def name_lookup(mint: str) -> str:
 
 
 def main():
+    any_window()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s",
                         datefmt="%H:%M:%S")
     rpc = os.getenv("MEMEBOT_RPC_URL", "").strip()
