@@ -78,7 +78,7 @@ def test_the_real_dip_hour_by_hour():
     assert "first half" in heard[hour1][0] and f"{dipped1} of {rising1} strongly" in heard[hour1][0]
     assert "second half" in heard[hour2][0] and f"{dipped2} of {rising2} strongly" in heard[hour2][0]
     assert list(g.lots[1]["coins"]) == ["XRP", "SOL", "DOGE", "LINK", "PEPE"]
-    assert "SOL itself: rising strongly" in heard[hour2][0]
+    assert "SOL itself is the simplest choice" in heard[hour2][0]
 
 
 # ---------- a made-up market ----------

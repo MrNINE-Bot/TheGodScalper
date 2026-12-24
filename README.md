@@ -439,8 +439,12 @@ within 3 days.** The [dip caller](#-dip-caller-separate-alert-only-bot) looks at
 3. 🟢🟢 **Second half:** at least half of them did. This is the stronger call. Sometimes both come at once.
 4. ⏰ **3 days later** it tells you to **sell them**.
 
-Each call also lists which of the coins you can buy with a Solana wallet, with their addresses. Every call is
-followed with a practice account of $1,000 (half of it per step), so `/gooddip` shows how the calls really do.
+**With a Solana wallet, SOL itself is the simplest choice**, if the call says that SOL is rising strongly. In tests
+that made +6% on average, 7 of 10 won (at random moments +1%). If SOL isn't, better leave it: only 4 of 10 won. The
+call also lists which of the dropped coins you can buy there, with their addresses; those made +3% to +4%.
+
+Every call is followed with a practice account of $1,000 (half of it per step), so `/gooddip` shows how the calls
+really do.
 
 Tested on KuCoin's prices, bought 1 hour after the call, 0.3% cost per trade:
 
@@ -466,7 +470,8 @@ The same kind of coins bought at random moments in rising markets made nothing (
   instead of 3, 100 to 300 days for Bitcoin's average) and every one stayed positive. The harder and wider the
   drop, the stronger the bounce was.
 - Every part is needed. The same drop in a falling market lost 2% to 3%, a market crash without the strong coins
-  made nothing, and a strong coin that dropped alone was a coin toss.
+  made nothing, and a strong coin that dropped alone was a coin toss. Which of the strong coins you buy matters
+  less: the ones that hadn't dropped did about as well.
 
 **What to expect**
 - **It's rare, and there are none in falling markets.** The longest wait was over a year (2022). `/gooddip` shows
@@ -477,8 +482,6 @@ The same kind of coins bought at random moments in rising markets made nothing (
 - **Be there within 6 hours.** 12 hours late, about half of the bounce is gone.
 - **No stop-loss**: at 5% to 15% it made the results worse, at 20% no better. Selling each coin at +3% wins 8 out of
   10, but earns less than half as much.
-- With only SOL in your wallet: buy SOL only if the call says that SOL itself is rising strongly (+6% on average, 7 of
-  10 won). If not, only about 4 of 10 won.
 - The money is only at work on about 1 day in 9. In the tests since 2023, half of the money in good dips and half in
   the full [trend account](#-trend-accounts-practice-money) did better than the trend account alone: +42% a year
   instead of +29%, worst drop 7% instead of 10% (KuCoin's prices).

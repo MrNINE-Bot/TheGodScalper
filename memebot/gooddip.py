@@ -381,10 +381,12 @@ class GoodDips:
     def call_text(self, x: dict, px: dict, mints: dict) -> str:
         first, both, late = x["steps"] == [0], len(x["steps"]) > 1, (x["bought"] - x["t"]) / HOUR
         title = "GOOD DIP" + ("" if both else ": first half" if first else ": second half")
-        wallet = [f"• {esc(c)} <code>{esc(m)}</code>" for c, m in mints.items() if c != "SOL"][:6]
-        if x["sol"]:
-            wallet.append("• SOL itself: rising strongly, that was a good buy on past dips (+6% on average)"
-                          if x["sol"][1] else "• SOL itself: not rising strongly now, better leave it")
+        others = "\n".join([f"• {esc(c)} <code>{esc(m)}</code>" for c, m in mints.items() if c != "SOL"][:6])
+        sol = ("" if not x["sol"] else
+               "SOL itself is the simplest choice. It's rising strongly, and on past dips like this it made +6% on "
+               "average, 7 of 10 won." if x["sol"][1] else
+               "SOL isn't rising strongly now, so better leave it: on past dips only 4 of 10 won.")
+        wallet = [q for q in (sol, others and "Dropped coins you can buy there (+3% to +4% in tests):\n" + others) if q]
         how_much = ("Use all of the money you keep for dips: both steps came at once." if both else
                     "Use half of the money you keep for dips. If half of the rising coins drop, I call the other half."
                     if first else "This is for the other half of the money you keep for dips.")
@@ -396,7 +398,7 @@ class GoodDips:
             + (f" It started {late:.0f} hours ago, while I was off." if late >= 1 else "") + "\n\n"
             "<b>Buy in equal parts, best within 6 hours:</b>\n" + "\n".join(buy)
             + f"\n<b>Sell all of it on {clock(x['due'])}</b> (3 days). I'll tell you.\n{how_much}\n\n"
-            + ("👛 With a Solana wallet:\n" + "\n".join(wallet) + "\n\n" if wallet else "")
+            + ("👛 <b>With a Solana wallet:</b> " + "\n".join(wallet) + "\n\n" if wallet else "")
             + f"Tests: {TESTED[x['steps'][-1]]} {WEAK}"
         )
 
