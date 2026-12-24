@@ -32,14 +32,14 @@ from dataclasses import dataclass
 
 import requests
 
-from .crash import LOOK_BACK, Caller
+from .crash import LOOK_BACK, USDC, Caller
 from .gooddip import SOL_MINT, KuCoin, clock, usd
+from .telegram import plain, swap_link
 from .trend import pct
 
 log = logging.getLogger("quick")
 
 STATE_FILE = "quick_calls.json"
-USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 # Big coins with a cheap swap on Solana (0.01% to 0.1% there and back for $1,000 in December 2026), their address
 # there and its decimals. Left out on purpose after the tests: Solana's memecoins (their crashes didn't come back
 # in falling markets) and Bitcoin (only +1% on average)
@@ -226,16 +226,15 @@ class QuickCrashes(Caller):
             return ""
         lots = {c: self.lots[c] for c in new}
         lines = [f"• <b>{c}</b> {self.fell(x)} in {x['since']} minutes, now {usd(x['px'][-1])}: "
-                 f"<b>{PARTS[new[c]]}</b> of your dollars, below <b>{usd(x['limit'])}</b>" for c, x in lots.items()]
-        coins = [f"{c} <code>{COINS[c][0]}</code>" for c in new if c != "SOL"]
+                 f"<b>{PARTS[new[c]]}</b> of your dollars, below <b>{usd(x['limit'])}</b>\n👉 {buy_link(c)}"
+                 for c, x in lots.items()]
         due = max(x["due"] for x in lots.values())
         return (f"⚡ <b>QUICK CRASH: buy {names(new)} now</b>\n" + "\n".join(lines)
                 + f"\n\nSwap dollars you have ready (USDC). If the price is higher, wait up to {RULE.wait} minutes for "
                 f"it, then leave it.\n<b>Sell all of it on {clock(due)}</b> ({RULE.hold} minutes). I'll tell you.\n"
                 "It may fall further first. If it gets much deeper, I call again to buy more. No stop-loss.\n\n"
                 f"Tests in {'rising' if above >= 0 else 'falling'} markets like now, after costs: "
-                f"{TESTED[above >= 0]}. Practice first."
-                + ("\nOn Solana (tap to copy): " + ", ".join(coins) if coins else ""))
+                f"{TESTED[above >= 0]}. Practice first.")
 
     def deeper(self, more: dict) -> str:
         """The message for coins that fell further since their call."""
@@ -246,7 +245,7 @@ class QuickCrashes(Caller):
                 + "\n".join(f"• <b>{c}</b> {self.fell(x)}, now {usd(x['px'][-1])}: <b>"
                             f"{'another quarter' if more[c] == 1 else PARTS[more[c]]}</b> of your dollars, below "
                             f"<b>{usd(x['limit'])}</b>. Sell it with the first part, on {clock(x['due'])}"
-                            for c, x in lots.items())
+                            f"\n👉 {buy_link(c)}" for c, x in lots.items())
                 + f"\n\nIn tests {DEEPER}.")
 
     # ---------- practice money ----------
@@ -296,6 +295,7 @@ class QuickCrashes(Caller):
                 lines[-1] += f" (practice account, on Solana: {pct(real)})"
             else:
                 lines[-1] += " (practice account: not bought, on Solana it stayed too expensive)"
+            lines[-1] += f"\n👉 {swap_link(COINS[c][0], USDC)}"
             results.append(result)
             self.past.append(dict(t=x["t"], coin=c, parts=len(x["px"]), result=result, real=real))
             del self.lots[c]
@@ -344,6 +344,10 @@ class QuickCrashes(Caller):
         return "\n".join(out) + "\n\n" + ABOUT
 
 
+def buy_link(c: str) -> str:
+    return swap_link(USDC, COINS[c][0])
+
+
 def names(coins) -> str:
     """SOL, ETH and BTC"""
     x = list(coins)
@@ -358,19 +362,16 @@ DEEPER = "the first purchase made +4% on average, the second +7% and the third +
 ABOUT = ("<b>How it works</b>: once a minute I look at " + names(COINS) + ". When one of them crashes within an hour "
          "while Bitcoin falls, too, I call to buy it, and 90 minutes later to sell it. That also worked in falling "
          "markets. A coin that crashes alone often doesn't come back.\n"
-         "Swap on jup.ag in Manual mode (no fee). The swap button inside the Phantom app takes 0.85% each time.\n"
+         "Swap on jup.ag in Manual mode (no fee). The swap button inside the Phantom app takes 0.85% each time. "
+         "Use the links in the calls: by name, you may get a fake coin.\n"
          "Test results: README, \"Quick crashes\". Stop: /quick off, start again: /quick reset 500")
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
 
-    def show(text):
-        for tag in ("<b>", "</b>", "<code>", "</code>"):
-            text = text.replace(tag, "")
-        print("\n" + text + "\n", flush=True)
-
-    calls, stop = QuickCrashes(send=show), threading.Event()
+    calls = QuickCrashes(send=lambda text: print("\n" + plain(text) + "\n", flush=True))
+    stop = threading.Event()
     log.info("quick crashes (alerts and practice money only). Ctrl+C to stop.")
     try:
         calls.run(stop)

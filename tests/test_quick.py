@@ -7,6 +7,7 @@ import pytest
 
 from memebot import dipcaller
 from memebot import quick as Q
+from memebot.telegram import split_message
 
 CASE = json.loads(Path(__file__).with_name("quick_prices.json").read_text(encoding="utf-8"))
 CALL = CASE["call"]                          # the minute in which SOL's crash of 2026-02-06 reached the limit
@@ -99,6 +100,11 @@ def exchange(c: str, bought: list, sold: int) -> float:
     return sum(price(c, sold) * 0.999 / (price(c, k) * 1.001) for k in bought) / len(bought) - 1
 
 
+def buying(c: str) -> str:
+    """The link to the swap: with addresses, never with names."""
+    return f'href="https://jup.ag/swap?sell={Q.USDC}&amp;buy={Q.COINS[c][0]}"'
+
+
 SOL, DOGE = exchange("SOL", [0, 1, 6], 90), exchange("DOGE", [1], 91)
 
 
@@ -110,16 +116,17 @@ def test_the_real_crash_minute_by_minute(world):
     text = heard[0][0]
     assert "QUICK CRASH: buy SOL now" in text and Q.clock(SEEN + 5400) in text and Q.TESTED[True] in text
     assert f"now {Q.usd(price('SOL', 0))}: <b>a quarter</b> of your dollars" in text and "rising markets" in text
-    assert f"below <b>{Q.usd(price('SOL', 0) * 1.01)}</b>" in text and "<code>" not in text
+    assert f"below <b>{Q.usd(price('SOL', 0) * 1.01)}</b>" in text and buying("SOL") in text
     buy, more = heard[1]
-    assert "buy DOGE now" in buy and Q.COINS["DOGE"][0] in buy
-    assert "SOL fell further: buy more" in more and Q.DEEPER in more
+    assert "buy DOGE now" in buy and buying("DOGE") in buy and buying("SOL") not in buy
+    assert "SOL fell further: buy more" in more and Q.DEEPER in more and buying("SOL") in more
     assert f"now {Q.usd(price('SOL', 1))}: <b>another quarter</b>" in more
     assert f"now {Q.usd(price('SOL', 6))}: <b>another quarter</b>" in heard[6][0] and "DOGE" not in heard[6][0]
     assert {x["coin"]: x["result"] for x in calls.past} == pytest.approx(dict(SOL=SOL, DOGE=DOGE), rel=1e-6)
     assert [x["parts"] for x in calls.past] == [3, 1] and SOL > 0.08 and DOGE > 0.08 and calls.lots == {}
     text = heard[90][0]
     assert "✅" in text and "90 minutes are over: sell SOL now" in text and f"<b>{SOL:+.1%}</b>" in text
+    assert f"jup.ag/swap?sell={Q.COINS['SOL'][0]}&amp;buy={Q.USDC}" in text
     assert f"SOL bought at {' and '.join(Q.usd(price('SOL', k)) for k in (0, 1, 6))}, now " in text
     assert "2 of 2 won" in heard[91][0] and "(2 bought)" in heard[91][0]
 
@@ -351,6 +358,14 @@ def test_a_broken_file_does_not_stop_the_bot(tmp_path, text):
     path.write_text(text, encoding="utf-8")
     assert Q.QuickCrashes(path=str(path), api=Prices()).cash == 1000
     assert (tmp_path / "quick_calls.json.bad").exists()
+
+
+def test_the_longest_call_stays_one_message(world):
+    calls, api, at = world
+    at(-15)
+    lot = dict(px=[100.0], high=5.0, since=59, limit=101.0, due=SEEN + 5400)
+    calls.lots = {c: lot for c in ("HYPE", "NEAR", "PEPE", "DOGE")}
+    assert len(split_message(calls.call(dict.fromkeys(calls.lots, 1), 0.1))) == 1
 
 
 def test_commands(world):

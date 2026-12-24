@@ -32,6 +32,7 @@ from .crash import CrashCalls
 from .gooddip import GoodDips
 from .gradcalls import GradCaller, is_graduation
 from .quick import QuickCrashes
+from .telegram import plain
 from .trend import TrendAccount
 
 log = logging.getLogger("dipcaller")
@@ -623,9 +624,7 @@ def main():
         from .telegram import Telegram
         tg = Telegram(token, os.getenv("MEMEBOT_DIPCALLER_CHAT_ID"), claim_file="dipcaller_chat.txt")
         tg.help, tg.menu, tg.name = HELP, MENU, "the dip caller"
-    send = tg.send if tg else (lambda text: print("\n" + text.replace("<b>", "").replace("</b>", "")
-                                                  .replace("<code>", "").replace("</code>", "") + "\n",
-                                                  flush=True))
+    send = tg.send if tg else (lambda text: print("\n" + plain(text) + "\n", flush=True))
     dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE, grads=GradCaller())
     trend, good, crash = TrendAccount(send=send), GoodDips(send=send), CrashCalls(send=send)
     quick = QuickCrashes(send=send, crash=crash)

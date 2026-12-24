@@ -8,10 +8,12 @@ from __future__ import annotations
 import html
 import logging
 import queue
+import re
 import threading
 import time
 from pathlib import Path
 from typing import Callable
+from urllib.parse import quote
 
 import requests
 
@@ -66,6 +68,20 @@ HELP = (
 
 def esc(s) -> str:
     return html.escape(str(s))
+
+
+def plain(text: str) -> str:
+    """A message for the console: without tags, links written out."""
+    text = re.sub(r'<a href="([^"]*)">(.*?)</a>', r"\2: \1", text)
+    return html.unescape(re.sub(r"</?(?:b|i|code|pre)>", "", text))
+
+
+def swap_link(give: str, get: str) -> str:
+    """Links that open the swap of one coin (its address) into another on jup.ag, in the browser or in the Phantom app.
+    The address matters: by name, jup.ag also finds fake coins."""
+    url = f"https://jup.ag/swap?sell={give}&buy={get}"
+    app = f"https://phantom.com/ul/browse/{quote(url, safe='')}?ref={quote('https://jup.ag', safe='')}"
+    return f'<a href="{esc(url)}">swap</a> or <a href="{esc(app)}">in the Phantom app</a>'
 
 
 def split_message(text: str, limit: int = 4000) -> list[str]:

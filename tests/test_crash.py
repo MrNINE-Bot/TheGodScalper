@@ -8,6 +8,7 @@ import pytest
 
 from memebot import crash as C
 from memebot import dipcaller
+from memebot.telegram import split_message, swap_link
 
 CASE = json.loads(Path(__file__).with_name("crash_prices.json").read_text(encoding="utf-8"))
 CALL = CASE["call"]                          # the minute in which the crash of 2026-06-04 reached the limit
@@ -146,15 +147,26 @@ def test_which_coins_to_buy(world):
     assert "C20 -20%, C19 -19%, C18 -18%. If one isn't there, take the next: C17 -17%, C16 -16%" in text
     assert list(calls.lot["buy"]["solana"]) == ["WIF", "PENGU", "BONK"] and "FARTCOIN" not in text
     for c in ("WIF", "PENGU", "BONK"):
-        assert f"• {c} {OTHERS[c][0]:+.0%} <code>{C.SOLANA[c]}</code>" in text
+        assert f"• {c} {OTHERS[c][0]:+.0%} 👉 {swap_link(C.USDC, C.SOLANA[c])}" in text
         assert calls.lot["buy"]["solana"][c] == [pytest.approx(100 * (1 + OTHERS[c][0]))]
     for x in C.TESTED.values():
         assert x in text
     assert calls.lot["part"] == pytest.approx(dict(sol=500, solana=500 / 3, any=500 / 3))
-    assert calls.cash == pytest.approx(dict(sol=500, solana=500, any=500)) and len(text) < 2500
+    assert calls.cash == pytest.approx(dict(sol=500, solana=500, any=500))
     assert "The second half is still to buy" in calls.status()
     at(10)
     assert calls.cash == pytest.approx(dict(sol=0, solana=0, any=0), abs=1e-9) and "still to buy" not in calls.status()
+
+
+def test_links_to_the_right_coins(world):
+    calls, api, at = world
+    text = at(0)[0]
+    assert len(split_message(text)) == 1 and swap_link(C.USDC, C.SOL_MINT) in text
+    second = at(10)[0]
+    assert "Now buy the second half" in second and second.count("https://jup.ag/swap?sell=" + C.USDC) == 4
+    sale = at(240)[0]
+    for mint in (C.SOL_MINT, *(C.SOLANA[c] for c in ("WIF", "PENGU", "BONK"))):
+        assert swap_link(mint, C.USDC) in sale
 
 
 def test_the_second_half_after_the_bot_was_off(world):

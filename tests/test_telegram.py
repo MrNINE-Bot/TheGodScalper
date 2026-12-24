@@ -4,7 +4,7 @@ from memebot.bot import Bot
 from memebot.config import Config
 from memebot.dexscreener import PairSnapshot
 from memebot.portfolio import Position
-from memebot.telegram import Telegram
+from memebot.telegram import Telegram, plain, swap_link
 
 
 class FakeResp:
@@ -122,3 +122,13 @@ def test_missing_tokens_dropped_once(tmp_path):
     bot.manage_positions({"T1": snap(price=1e-6)})
     assert not bot.pf.positions
     assert sum("not in your wallet" in m["text"] for m in fake.sent) == 1
+
+
+def test_swap_link():
+    text = swap_link("GIVE", "GET")
+    url = "https://jup.ag/swap?sell=GIVE&buy=GET"
+    assert f'<a href="{url.replace("&", "&amp;")}">swap</a>' in text
+    # Phantom's own format: https://docs.phantom.com/phantom-deeplinks/other-methods/browse
+    assert ("https://phantom.com/ul/browse/https%3A%2F%2Fjup.ag%2Fswap%3Fsell%3DGIVE%26buy%3DGET"
+            "?ref=https%3A%2F%2Fjup.ag") in text
+    assert plain(f"<b>Buy</b> A&amp;B: {text}").startswith(f"Buy A&B: swap: {url} or in the Phantom app: https://")

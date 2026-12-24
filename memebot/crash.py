@@ -30,8 +30,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from .gooddip import DAY, HOUR, KuCoin, clock, usd
-from .telegram import esc
+from .gooddip import DAY, HOUR, SOL_MINT, KuCoin, clock, usd
+from .telegram import esc, plain, swap_link
 from .trend import pct
 
 log = logging.getLogger("crash")
@@ -39,6 +39,7 @@ log = logging.getLogger("crash")
 LOOK_BACK = 1200                # minutes looked at again after the bot was off
 STATE_FILE = "crash_calls.json"
 START_USD = 1000.0
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 # Big Solana coins and their addresses. A swap costs 0.1% to 0.7% there and back for $1,000 (December 2026)
 SOLANA = {
     "BONK": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
@@ -357,10 +358,10 @@ class CrashCalls(Caller):
         if watch:
             return (f"👀 <b>Crash in a falling market: only watch</b>\n{what}Bitcoin is {-above:.0%} below its average "
                     f"price of the last 200 days. {WATCH}")
-        ways = ["1️⃣ <b>SOL</b>: the simplest, and the best tested."]
+        ways = [f"1️⃣ <b>SOL</b>: the simplest, and the best tested. 👉 {swap_link(USDC, SOL_MINT)}"]
         if "solana" in picks:
-            ways.append("2️⃣ <b>The big Solana coins that fell hardest</b>, a third each. Tap an address to copy it:\n"
-                        + "\n".join(f"• {c} {f:+.0%} <code>{SOLANA[c]}</code>"
+            ways.append("2️⃣ <b>The big Solana coins that fell hardest</b>, a third each:\n"
+                        + "\n".join(f"• {c} {f:+.0%} 👉 {swap_link(USDC, SOLANA[c])}"
                                     for c, (f, _) in picks["solana"].items()))
         if "any" in picks:
             ways.append("3️⃣ <b>On an exchange, the coins that fell hardest</b> of the 20 most traded, a third each: "
@@ -376,6 +377,13 @@ class CrashCalls(Caller):
                 "Tests in rising markets like now, after costs:\n"
                 + "\n".join(f"{WAYS[way][0]} {TESTED[way]}" for way in x["buy"]) + "\nPractice first.")
 
+    @staticmethod
+    def links(way: str, coins, sell: bool = False) -> str:
+        """The swaps of a way that needs only a Solana wallet."""
+        mints = {"sol": {"SOL": SOL_MINT}, "solana": SOLANA}.get(way, {})
+        return "".join(f"\n👉 {c}: {swap_link(mints[c], USDC) if sell else swap_link(USDC, mints[c])}"
+                       for c in coins if c in mints)
+
     def second(self, now: float) -> str:
         """10 minutes later: buy the second half of the same coins."""
         x = self.lot
@@ -385,7 +393,8 @@ class CrashCalls(Caller):
             for c, prices in coins.items():
                 prices.append(px.get(c, prices[0]))
             self.cash[way] -= x["part"][way] * len(coins)
-            lines.append(f"{WAYS[way][0]} " + ", ".join(f"{esc(c)} {pct(b[1] / b[0] - 1)}" for c, b in coins.items()))
+            lines.append(f"{WAYS[way][0]} " + ", ".join(f"{esc(c)} {pct(b[1] / b[0] - 1)}" for c, b in coins.items())
+                         + self.links(way, coins))
         late, x["later"] = now - x["later"] >= 300, None
         if x["watch"] or now >= x["due"]:
             return ""
@@ -410,7 +419,8 @@ class CrashCalls(Caller):
             result[way] = sum(one.values()) / len(one) - 1
             how = (", ".join(f"{esc(c)} {pct(g - 1)}" for c, g in one.items()) if way != "sol" else
                    f"SOL, bought at {' and '.join(map(usd, coins['SOL']))}, now {usd(px.get('SOL', coins['SOL'][-1]))}")
-            lines.append(f"{WAYS[way][0]} {how}: <b>{pct(result[way])}</b>")
+            lines.append(f"{WAYS[way][0]} {how}: <b>{pct(result[way])}</b>"
+                         + ("" if x["watch"] else self.links(way, coins, True)))
         self.lot = None
         self.past.append(dict(t=x["t"], watch=x["watch"], result=result))
         text = "\n".join(lines) + "\nAll after costs.\n\n"
@@ -487,12 +497,7 @@ ABOUT = ("<b>How it works</b>: once a minute I look at Bitcoin, ETH and SOL. Whe
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
 
-    def show(text):
-        for tag in ("<b>", "</b>"):
-            text = text.replace(tag, "")
-        print("\n" + text + "\n", flush=True)
-
-    calls, stop = CrashCalls(send=show), threading.Event()
+    calls, stop = CrashCalls(send=lambda text: print("\n" + plain(text) + "\n", flush=True)), threading.Event()
     log.info("crash calls (alerts and practice money only). Ctrl+C to stop.")
     try:
         calls.run(stop)

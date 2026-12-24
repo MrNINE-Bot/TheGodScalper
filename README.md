@@ -584,7 +584,8 @@ DOGE, ZEC, NEAR, SUI, PEPE and HYPE. All of them swap cheaply on Solana (at most
 **Have dollars (USDC) ready in your wallet, and swap on [jup.ag](https://jup.ag) in
 [Manual mode](https://docs.jup.ag/user-docs/trade/swap/manual-mode), where Jupiter takes no fee.** The swap button inside
 the Phantom app takes [0.85% per swap](https://help.phantom.com/hc/en-us/articles/5985106844435-Swap-tokens-in-Phantom),
-1.7% there and back: a third of the average gain.
+1.7% there and back: a third of the average gain. Every call has links that open the right swap, in the browser or on
+jup.ag inside the Phantom app. Use them: by name, jup.ag offered a fake "NEAR" that had lost 92% that day.
 
 Tested on 1-minute prices since August 2019, bought by hand 1 to 10 minutes after the call at no more than 1% above it,
 0.2% cost (a call = all the purchases of a coin together):
@@ -655,8 +656,8 @@ the three coins once a minute (KuCoin's free prices):
 3. 🪙 **What to buy?** Choose one way, and stay with it:
    - 1️⃣ **SOL**: the simplest. The swap costs almost nothing (about 0.02% there and back for $1,000).
    - 2️⃣ **Three big Solana coins**: the ones that fell hardest in the last 4 hours, of BONK, WIF, JUP, PENGU, FARTCOIN,
-     PUMP, TRUMP, RAY, PYTH, POPCAT, MEW and RENDER (0.1% to 0.7% there and back for $1,000). The message has their
-     addresses, so you can't catch a fake.
+     PUMP, TRUMP, RAY, PYTH, POPCAT, MEW and RENDER (0.1% to 0.7% there and back for $1,000). The message links to
+     the right swaps, so you can't catch a fake.
    - 3️⃣ **Three of the 20 most traded coins** on an exchange: again the ones that fell hardest.
 4. ✌️ **Buy half at once and half 10 minutes later.** It reminds you. Nobody hits the lowest price, and two purchases
    miss it by less (see below).
