@@ -128,6 +128,16 @@ def test_one_coin_that_falls_alone_is_no_crash(world, coin):
     assert not any(at(k) for k in range(-10, 60, 5)) and calls.lot is None and calls.score(CALL)[1][coin][0] > 0.8
 
 
+@pytest.mark.parametrize("coin", C.RULE.coins)
+def test_one_wrong_price_is_no_crash(world, coin):
+    calls, api, at = world
+    api.coins = {c: dict(h=x["h"], m=[x["m"][0]] * len(x["m"])) for c, x in CASE["coins"].items()}
+    api.coins[coin]["m"][CALL - 30 - CASE["minute0"]] *= 0.3
+    assert at(-31) == at(-30) == at(-29) == [] and calls.lot is None
+    mean, scores = calls.score(CALL - 30)
+    assert scores[coin][0] > 3 and mean == pytest.approx(2 / 3)
+
+
 @pytest.mark.parametrize("late,called", [(1, True), (15, True), (19, True), (25, False), (200, False)])
 def test_a_crash_while_the_bot_was_off(world, late, called):
     calls, api, at = world
@@ -264,8 +274,8 @@ def test_trouble_is_shown_and_retried(world):
 
 def test_the_rule_is_frozen():
     r = C.RULE
-    assert (r.coins, r.falls, r.usual, r.hold, r.cost, r.too_late) == (
-        ("BTC", "ETH", "SOL"), ((60, 10.0), (120, 8.0), (240, 7.0)), 720, 240, 0.0015, 20)
+    assert (r.coins, r.falls, r.most, r.usual, r.hold, r.cost, r.too_late) == (
+        ("BTC", "ETH", "SOL"), ((60, 10.0), (120, 8.0), (240, 7.0)), 2.0, 720, 240, 0.0015, 20)
     # KuCoin sends 1,500 minutes at most: enough for the oldest minute looked at again
     assert C.LOOK_BACK + max(w for w, _ in r.falls) + 30 < 1500
 

@@ -29,7 +29,8 @@ shows the same results next to each choice.
 **What did hold up, over years of data:** three slower ideas with bigger coins. All run in the
 [dip caller](#-dip-caller-separate-alert-only-bot), with practice money:
 - 💥 [Crash calls](#-crash-calls): when Bitcoin, ETH and SOL crash together within hours, in a rising market, buy SOL
-  and sell it 4 hours later. About +4% per call after costs, 3 out of 4 won, about 5 times a year.
+  and sell it 4 hours later. About +4% per call after costs, 7 out of 10 won, about 5 times a year. It also passed
+  the test on years it had never seen.
 - 🟢 [Good dips](#-good-dips-calls-for-bigger-coins): when many strong coins fall hard at once in a rising market,
   buy them and sell 3 days later. About +4% to +7% per call after costs, 7 out of 10 won, but only 5 to 18 times a
   year, and never while the market is falling.
@@ -553,7 +554,7 @@ the three coins once a minute (KuCoin's free prices):
 
 1. 📉 **Is it a crash?** All three together, on average: a fall of 10 times their usual hourly move within 1 hour, or
    about 11 times within 2 hours, or 14 times within 4 hours. Right now that would be about -8% in one hour. One coin
-   that falls alone doesn't count.
+   that falls alone doesn't count, however deep it falls.
 2. 🌤 **Is the market rising?** Only while Bitcoin is above its average price of the last 200 days. Then it says
    **buy SOL now**. In a falling market it shows the crash only to watch.
 3. ⏰ **4 hours later** it tells you to **sell**.
@@ -580,6 +581,16 @@ the test bought ETH:
 SOL bought at random moments in rising markets lost 0.2% in 4 hours, which is just the cost.
 
 **Why trust it more than the other ideas?**
+- **It passed the honest exam.** After the rule was frozen, I tried it on the years before, which it had never seen:
+  July 2016 to June 2019, with Coinbase's prices, buying ETH. The 26 crashes in rising markets (none in 2018) made:
+
+  | Years it had never seen | Calls | 1 minute after the call | 5 minutes after | 20 minutes after |
+  |---|---|---|---|---|
+  | 2016 (from July) | 2 | -4.7% | -4.3% | -5.1% |
+  | 2017 | 17 | +6.2% | +6.4% | +2.5% |
+  | 2019 (until June) | 7 | +1.7% | +1.9% | +0.9% |
+  | **All** | **26** | **+4.2%, 77% won** | **+4.4%, 65% won** | **+1.5%, 73% won** |
+
 - **Every coin did it.** The same 38 calls, 5 minutes late: ETH +2.8%, SOL +3.6%, XRP +4.1%, LINK +5.0%, ADA +5.2%,
   AVAX +5.3%, DOGE +7.1%.
 - **A second exchange agrees.** With Coinbase's prices the same 38 calls made +4.5% when bought 1 minute after the call
@@ -594,11 +605,13 @@ SOL bought at random moments in rising markets lost 0.2% in 4 hours, which is ju
 - **It's rare:** about 5 calls a year, none in 2022, at any hour of the day or night.
 - **It often gets worse first.** In 1 of 5 crashes it fell another 8% or more after the call, once 24%. Stop-losses of
   3% to 8% took away almost the whole gain, so only use money that can sit through that, and never borrowed money.
-- **In falling markets it made about nothing:** 18 crashes, +0.6% on average over 7 coins, half of them won. SOL alone
-  made +2% (15 crashes, 8 won), which may well be luck. So these are only shown and scored, to see whether it holds up.
-- **The tests are kinder than real life.** I found the rule by looking at these same years, 2021 did a good part of
-  the work, and 38 calls are not many. It's frozen in `memebot/crash.py` since December 24, 2026. Only calls after
-  that day count as proof.
+- **Some calls lose a lot.** The worst of all 64 lost 13% (January 2017), the second worst 8%.
+- **In falling markets it made about nothing:** 18 crashes since 2019, +0.6% on average over 7 coins, half of them won,
+  and +0.3% in the 10 before that. SOL alone made +2% (15 crashes, 8 won), which may well be luck. So these are only
+  shown and scored, to see whether it holds up.
+- **The tests are kinder than real life.** I found the rule by looking at the years since 2019. Wild years (2017, 2021)
+  did a good part of the work, and 64 calls are not many. It's frozen in `memebot/crash.py` since December 24, 2026.
+  Only calls after that day count as proof.
 
 A practice account of $1,000 follows every call: `/crash` shows it, and how close the next one is.
 Commands: `/crash`, `/crash off`, `/crash on`, `/crash reset 500` (start again with 500 dollars).

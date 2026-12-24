@@ -8,7 +8,8 @@ KuCoin's free public prices:
 1. How far did each of the three fall in the last 1, 2 and 4 hours, measured in its usual hourly move of
    the last 30 days? 10 usual moves in 1 hour count as a score of 1, so do 8 x 1.4 in 2 hours and 7 x 2 in
    4 hours; a fall twice as deep counts as 2, and so on. The worst of the three times counts.
-2. CRASH = the average score of the three coins reaches 1. A coin that falls alone doesn't count.
+2. CRASH = the average score of the three coins reaches 1. Each coin counts with 2 at most, so one coin that
+   falls alone, or one wrong price, is never a crash.
 3. Buy SOL at once and sell it 4 hours after the call. No new call during these 4 hours.
 4. Only while Bitcoin is above its average price of the last 200 days. In falling markets crashes made about
    nothing in tests: those are shown and followed too, but only to watch, without practice money.
@@ -41,6 +42,7 @@ class Rule:
     """Frozen on 2026-12-24. Only calls after that day count as proof."""
     coins: tuple = ("BTC", "ETH", "SOL")
     falls: tuple = ((60, 10.0), (120, 8.0), (240, 7.0))     # minutes, usual hourly moves (x root of the hours)
+    most: float = 2.0               # a coin's score counts with this at most (this changed none of the past calls)
     usual: int = 720                # hours for the usual hourly move
     hold: int = 240                 # minutes; also the shortest time between two calls
     market: int = 200               # days: money only while Bitcoin is above its average price of that time
@@ -49,11 +51,12 @@ class Rule:
 
 
 RULE = Rule()
-# What the tests said (KuCoin, 1-minute prices since July 2019, 0.3% cost per call, bought 5 minutes after it)
-TESTED = ("Tests: 38 crashes like this since July 2019, in rising markets like now. Bought 5 minutes after the call "
-          "and sold after 4 hours: +4.2% on average after costs, 74 of 100 won, the worst lost 2%. Practice first.")
-WATCH = ("In tests, 18 crashes came while the market was falling like now: only half of them won, and the average over "
-         "several coins was about zero. So this is only to watch. I'll tell you in 4 hours how it went.")
+# What the tests said (1-minute prices, 0.3% cost per call, bought 5 minutes after it): 38 calls since July 2019 on
+# KuCoin, and 26 from July 2016 to June 2019 on Coinbase, years the rule had not seen when it was frozen
+TESTED = ("Tests: 64 crashes like this since 2016, in rising markets like now. Bought 5 minutes after the call and "
+          "sold after 4 hours: +4.3% on average after costs, 70 of 100 won, the worst lost 13%. Practice first.")
+WATCH = ("In tests, 28 crashes came while the market was falling like now: about half of them won, and the average "
+         "over several coins was about zero. So this is only to watch. I'll tell you in 4 hours how it went.")
 
 
 def usual_move(opens: list) -> float:
@@ -136,7 +139,7 @@ class CrashCalls:
             p, usual = self.close[c], self.usual(c, minute // 60)
             out[c] = max(((p[minute - w] - p[minute]) / (usual * math.sqrt(w / 60)) / k, w,
                           math.exp(p[minute] - p[minute - w]) - 1) for w, k in RULE.falls if minute - w in p)
-        return sum(x[0] for x in out.values()) / len(out), out
+        return sum(min(RULE.most, x[0]) for x in out.values()) / len(out), out
 
     def market(self, now: float) -> float:
         """How far Bitcoin is above its average price of the last 200 days, below zero = a falling market."""
