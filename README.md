@@ -57,8 +57,11 @@ days), and that alone makes a big difference. Keep money that waits in USDC then
 It isn't magic: the difference comes from the long falls of 2018, 2022 and 2026, it switched about 8 times a year,
 and often a little too late. In 2023 and 2024 just holding made more. Averages of 50 to 300 days gave the same
 picture. Waiting dollars can also be lent out: USDC on Solana earned about 4% a year in December 2026
-([DefiLlama](https://defillama.com/yields)). The risks: such a program can be hacked, and in a crash you may not get the
-money out at once, so keep the money for the crash calls and quick crashes at hand.
+([DefiLlama](https://defillama.com/yields)). The risks: such a program can be hacked, and when everybody wants their money
+back at once, you can't have yours. On October 30, 2026, one day after a big theft at Binance, Jupiter Lend's $414 million
+USDC pot had [almost nothing left to pay out](https://unchainedcrypto.com/jupiter-lends-414-million-usdc-vault-still-has-almost-nothing-free-to-withdraw/)
+for more than nine hours. Nobody lost money, but such days are the ones you wait for. So keep the money for crash calls and
+quick crashes in plain USDC.
 
 Also tried and dropped:
 - buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the hour)
@@ -79,6 +82,26 @@ Also tried and dropped:
 - the good-dip rule on 4 to 8 hours instead of a day, for more calls (the bounce is too small for the costs)
 - trading by the time of day, breakouts, and following trends every few hours (good for years, gone in 2025 and 2026)
 - betting on falling prices of BTC, ETH and SOL (+0.5% a year, worst drop -60%)
+- betting on falling prices of newly listed coins (nothing on average: 1 in 5 doubled first, and the whole bet was
+  gone). But worth knowing: 2 out of 3 new coins are lower 30 days later, the middle one by about 25%. So don't buy
+  coins that were just listed
+- futures that pay you because so many bet on a fall (2,673 trades: 40% won, the account lost 60% a year)
+- every week the 5 strongest of the 30 biggest coins (no better than chance, worst drop -87%)
+- well-known signals for Bitcoin and other big coins. Most of them worked once and then stopped:
+  - the turn of the month (+3.4% a month until 2019, nothing since), and the day before the Fed's decisions (nothing
+    since 2021)
+  - Monday after a weekend that fell 3% or more (+1.4% until 2021, -0.5% since)
+  - extreme fear (12 times, 58% won, worse than buying on any other day)
+  - lots of attention (page views on Wikipedia: good until 2020, a bad sign since)
+  - miners switching off their machines (52% won, worse than buying on any other day)
+  - higher prices in the USA or in Korea than elsewhere (no better than chance)
+  - more money from the central bank, or more dollar coins (since 2021 worse than the 200-day average, or no better)
+- big coins that jump up within an hour, the mirror image of a quick crash (268 jumps: 0% after 90 minutes). Worth
+  knowing: half an hour later they were cheaper in 2 of 3 cases, so don't run after a jump
+- things that are cheaper than what's behind them: coins of projects with more cash than the coin is worth (only in
+  pools too small for more than $100), staked SOL (the gap is gone within minutes), dollar coins below a dollar (about
+  +1%, and some never came back)
+- stock tokens that fell over the weekend (27 trades on 10 weekends: 70% won, but too few to tell it from luck)
 - dips in stock indexes (Nasdaq-100 since 1986: about +2% a year)
 - holding memecoins only while they rise (+9% a year, no better than luck)
 - collecting pump.fun's holder rewards: a few fast bots with 2+ SOL per coin earned from it, until others
@@ -697,6 +720,15 @@ the call, half a minute after it): 265 calls on 98 days, **+4.4% per call, 82% w
 |---|---|---|---|---|---|---|---|---|---|---|
 | The whole account | +33% | -12% | -7% | +74% | +58% | +29% | +34% | +48% | -1% | +24% |
 
+**Do Solana's prices follow?** Those are an exchange's prices, and the trader buys on Solana. So I replayed the calls of
+the last 180 days with the real past prices of Solana's pools: 16 calls on five days, 14 of them with known prices. Bought
+about 10 seconds after the call, 11 were still within the 1% limit, and **all 11 won: +3.5% on average** after costs, the
+worst +1.1%. The same calls at the exchange's prices made +3.6%. It's a good sign, but only a few cases.
+
+**Do seconds matter?** Hardly. I looked at every single trade on Coinbase around 248 calls: 10 seconds after the call the
+price was on average the same, after a minute 0.3% lower. But don't be faster than the call: buying before its minute is over
+made only +2.0% instead of +3.6%, because the fall usually goes on.
+
 Expect less than that. All warnings of the [quick crashes](#-quick-crashes) count here, too: months can pass without a
 call, a year can bring nothing, and if a coin collapses for good, a third of the money or more can be gone at once. Only
 use money you can lose.
@@ -859,6 +891,9 @@ per sale.
 - **16 sales on one launchpad are few.** I tried three forms of the rule on the same sales and kept this one. Only sales
   that start after December 24, 2026 count as proof (`memebot/sales.py` is frozen since then).
 - **It's an idea for small money.** With $5,000 it was +1.4% per sale, with $20,000 +0.7%: the pools are small.
+- **Don't buy the coin when trading starts.** That's too late: 5 minutes after the start, only 1 in 3 still went up within
+  the next 24 hours, and the middle one lost 15%. The gain belongs to those who paid in. Selling earlier than 24 hours
+  didn't help either.
 - **A coin can crash at once.** The worst lost 72% in a day. With 2 times the least instead of 3, one more loss would
   have taken 15% of all the money.
 - **MetaDAO has the last word** on how much is accepted and how it's shared. In those 16 sales everybody who paid in $50
