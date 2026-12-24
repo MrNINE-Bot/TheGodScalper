@@ -41,6 +41,10 @@ sells by itself, the [crash trader](#-crash-trader-buys-and-sells-quick-crashes-
   year, and never while the market is falling.
 - 📈 [Trend accounts](#-trend-accounts-practice-money): follow the trends of big coins, once a day.
 
+**A young idea, with too few cases to trust yet:** 🪙 [token sales](#-token-sales-young-idea). Join the sale of a new coin
+that people want to pay 3 times too much into, and sell the coin a day later. 12 of 16 won. Calls and practice money in the
+dip caller.
+
 💵 **The other three wait in dollars while the whole market falls** (Bitcoin below its average price of the last 200
 days), and that alone makes a big difference. Keep money that waits in USDC then, not in SOL. $100 became, in tests:
 
@@ -815,6 +819,61 @@ is.
 Commands: `/crash`, `/crash off`, `/crash on`, `/crash reset 500` (start again with 500 dollars).
 Without Telegram: `python -m memebot.crash`. The account is saved in `crash_calls.json`.
 
+## 🪙 Token sales (young idea)
+**A new project sells its coins to everybody at one price. When people want to pay in much more than it needs, that
+price was too low, and most of these coins jumped when trading started.** Every 10 minutes the
+[dip caller](#-dip-caller-separate-alert-only-bot) reads all sales of MetaDAO's launchpad from the blockchain. They run on
+metadao.fi (projects MetaDAO picked) and on backable.biz (anybody can start one; its name was Futardio until October
+2026).
+
+How such a sale works ([the program](https://github.com/metaDAOproject/programs/tree/develop/programs/v07_launchpad)):
+- The project names the least it needs, in dollars (USDC). For 1 to 7 days everybody can pay in, and **nobody can take
+  the money back before the end**.
+- Less than the least came in: everybody gets everything back.
+- More came in: only a part is accepted. The more you pay in and the earlier, the more of it. The rest comes back.
+- The accepted dollars buy 10 million coins, all at one price, and trading starts at just that price. A fifth of the
+  money goes into the trading pool, the rest into a treasury that pays the team a fixed sum a month.
+
+The rule:
+1. 📣 **Call** when people have paid in 3 times the least. At least 20 people, and still the least without the three
+   biggest, because a team could pay into its own sale.
+2. 💵 **Pay in by hand**, at most the part of your money the call names. Then no more than about a tenth of it ends up
+   in the coin.
+3. ⏰ **Sell 24 hours after trading started**, win or lose. It tells you when.
+
+All sales since October 2025, sold 24 hours after trading started:
+
+| People paid in | Sales | Average | Middle | Went up |
+|---|---|---|---|---|
+| at least 3 times the least | 24 | +70% | +44% | 17 of 24 |
+| less than that | 10 | +63% (-16% without one small coin that made +772%) | -19% | 2 of 10 |
+
+For the last 16 of the 24 the blockchain shows who paid in when, so I could test the rule the way a person would have done
+it with $1,000: 12 won, **+1.8% of all the money per sale on average**, the worst -4.8%. From March to November 2026
+$1,000 became $1,300, while Bitcoin ended where it began. Two of the 16 sales made most of that; without them it was +0.5%
+per sale.
+
+**What to expect**
+- **Only a small part of the money works.** Of $1,000, between $2 and $73 bought coins. The rest was locked for 1 to 7
+  days and came back. So use only dollars you don't need for [quick crashes](#-quick-crashes) in that time.
+- **16 sales on one launchpad are few.** I tried three forms of the rule on the same sales and kept this one. Only sales
+  that start after December 24, 2026 count as proof (`memebot/sales.py` is frozen since then).
+- **It's an idea for small money.** With $5,000 it was +1.4% per sale, with $20,000 +0.7%: the pools are small.
+- **A coin can crash at once.** The worst lost 72% in a day. With 2 times the least instead of 3, one more loss would
+  have taken 15% of all the money.
+- **MetaDAO has the last word** on how much is accepted and how it's shared. In those 16 sales everybody who paid in $50
+  to $5,000 got something.
+- **Nobody checks the teams for you.** On backable.biz anybody can start a sale. The program that holds the money could
+  have a mistake, too.
+- **Read the site's rules first.** People from some countries may not be allowed to join. I couldn't check that from here.
+
+It isn't a new idea: [a study of the token sales of 2017 and 2018](https://papers.ssrn.com/abstract=3182169) found that they
+were sold too cheaply on average, too.
+
+The practice account ($1,000) gets what a normal person who paid in at the same moment got, and sells at Jupiter's real
+offer. Commands: `/sales`, `/sales off`, `/sales on`, `/sales reset 500` (start again with 500 dollars).
+Without Telegram: `python -m memebot.sales`. The account is saved in `token_sales.json`.
+
 ## 📉 Dip caller (separate alert-only bot)
 A second, separate Telegram bot that **only sends alerts, it never buys or sells**.
 - ⚡ [Quick crashes](#-quick-crashes), 💥 [crash calls](#-crash-calls) and
@@ -822,6 +881,7 @@ A second, separate Telegram bot that **only sends alerts, it never buys or sells
 - 🎓 Graduation calls and 📉 small-coin dips: pump.fun coins **after they graduate to PumpSwap** (straight from
   the chain, free RPC). Tests: about zero, or a loss
 - 📈 The practice [trend accounts](#-trend-accounts-practice-money), one message a day
+- 🪙 [Token sales](#-token-sales-young-idea): the youngest idea, one or two calls a month
 
 ### 🎓 Graduation calls
 For about 5 minutes after a coin graduates, pump.fun's own "boost" money (about 17.6 SOL)
@@ -929,6 +989,7 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `gradmode.py`, `gradcalls.py` | graduation mode and the rule it trades |
 | `dipcaller.py` | the separate alert-only bot |
 | `quick.py`, `crash.py`, `gooddip.py` | quick crashes, crash calls and good-dip calls (practice money) |
+| `sales.py` | token-sale calls (practice money) |
 | `trend.py` | trend accounts (practice money) |
 | `trader.py`, `jupiter.py` | the crash trader, and its swaps (practice or real money) |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
