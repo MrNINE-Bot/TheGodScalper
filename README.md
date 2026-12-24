@@ -626,6 +626,9 @@ calls both make about the same, but the worst call is far better:
   without the best three calls (+5.8%, 91% won).
 - **A second exchange agrees.** With Coinbase's own prices, in the 30 calls with enough coins there, the three that fell
   hardest made +6.3% (93% won) and SOL or ETH +4.4% (77% won).
+- **SOL has the same prices on Solana.** In the latest crashes the big SOL pool was within 1% of the exchange. The other
+  Solana coins (way 2) were mostly within 1% too, but only 5 minutes after the call: in the first minute of the crash on
+  August 22, 2026 they were still about 5% dearer in the pools. So way 2 may well earn less than the test says.
 - **It doesn't hang on the exact settings.** 15 other versions (1, 2, 4 or 8 hours, other limits, one coin instead of
   three) made +2.3% to +6.9%, and selling after 1, 2, 8, 12, 24 or 72 hours was positive too. If you miss the time to
   sell, later that day was about as good.
