@@ -671,7 +671,7 @@ def stay_awake():
 
 
 RISK = ("In tests since 2019 it made +4% to +5% per call after costs, and 8 of 10 won. With $100 that was about $30 a "
-        "year. But calls come on only about 12 days a year, 2019 and 2025 lost a little, and if a coin collapses for "
+        "year. But calls come on only about 13 days a year, 2019 and 2025 lost a little, and if a coin collapses for "
         "good, a third of the money or more can be gone at once. Only use money you can lose.")
 LIVE = ("🔴 <b>Real money: how to switch it on</b>\n"
         "1. In Phantom, make a new account just for this. Send it dollars (USDC on Solana) and about 0.05 SOL for the "
