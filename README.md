@@ -26,8 +26,11 @@ Each strategy's own rules, replayed on recorded coins (December 2026), after fee
 margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
 shows the same results next to each choice.
 
-**What did hold up, over years of data:** three slower ideas with bigger coins. All run in the
+**What did hold up, over years of data:** four ideas with bigger coins. All run in the
 [dip caller](#-dip-caller-separate-alert-only-bot), with practice money:
+- ⚡ [Quick crashes](#-quick-crashes): when one big coin crashes within an hour, buy it within minutes and sell it 90
+  minutes later. After costs about +5% per call, 8 out of 10 won, on about 14 days a year. The only idea here that also
+  earned in falling markets (+4%), though not in every one of them.
 - 💥 [Crash calls](#-crash-calls): when Bitcoin, ETH and SOL crash together within hours, in a rising market, buy SOL
   or the coins that fell hardest, and sell 4 hours later. After costs about +4% per call with SOL (3 of 4 won) and
   +8% with the coins that fell hardest (9 of 10 won), but only about 5 times a year. The rule also passed a test on
@@ -37,8 +40,8 @@ shows the same results next to each choice.
   year, and never while the market is falling.
 - 📈 [Trend accounts](#-trend-accounts-practice-money): follow the trends of big coins, once a day.
 
-💵 **All three wait in dollars while the whole market falls** (Bitcoin below its average price of the last 200 days),
-and that alone makes a big difference. Keep money that waits in USDC then, not in SOL. $100 became, in tests:
+💵 **The other three wait in dollars while the whole market falls** (Bitcoin below its average price of the last 200
+days), and that alone makes a big difference. Keep money that waits in USDC then, not in SOL. $100 became, in tests:
 
 | | Always held | Held only in rising markets, dollars in falling ones | Held only in falling markets |
 |---|---|---|---|
@@ -50,13 +53,18 @@ It isn't magic: the difference comes from the long falls of 2018, 2022 and 2026,
 and often a little too late. In 2023 and 2024 just holding made more. Averages of 50 to 300 days gave the same
 picture. Waiting dollars can also be lent out: USDC on Solana earned about 4% a year in December 2026
 ([DefiLlama](https://defillama.com/yields)). The risks: such a program can be hacked, and in a crash you may not get the
-money out at once, so keep the money for crash calls at hand.
+money out at once, so keep the money for the crash calls and quick crashes at hand.
 
 Also tried and dropped:
 - buying coins 30 minutes to 6 hours after they graduate (-6% to -22% within the hour)
 - buying slow climbers just before they graduate (about 0%, ±6)
 - buying dips in older pump.fun coins (the bounce only just covers the fees)
-- buying one bigger coin after a hard drop (a coin toss, unless many others drop at the same time)
+- buying one bigger coin after it fell hard for a day (a coin toss, unless many others drop at the same time). Within
+  an hour it's different: [quick crashes](#-quick-crashes)
+- quick crashes of Solana's memecoins (12 coins: 0% in falling markets, and single calls lost 36%) and of Bitcoin (only
+  +1% on average)
+- waiting until a crashed coin turns around before buying it (every version made less than buying at once)
+- betting markets like Polymarket and Kalshi (the known edges are thin, and they are blocked in many countries)
 - buying a day after the whole market fell hard (about 0% in rising markets, and a loss in falling ones: from 2017
   to 2020 only 1 in 5 of those won). Within minutes of a sudden crash it's different: [crash calls](#-crash-calls)
 - buying smaller market dips within hours (they made nothing in 2025; all of the gain came from the hard ones), or
@@ -533,26 +541,99 @@ The same kind of coins bought at random moments in rising markets made nothing (
 Commands: `/gooddip`, `/gooddip off`, `/gooddip on`, `/gooddip reset 500` (start again with 500 dollars).
 Without Telegram: `python -m memebot.gooddip`. The account is saved in `good_dips.json`.
 
-## 🧩 The plan: all three together
+## 🧩 The plan: all four together
 What these results suggest (with practice money first):
 - **Half of the money** follows the simple [trend account](#-trend-accounts-practice-money): BTC, ETH and SOL, looked at
   once a day.
-- **The other half** waits in dollars (USDC) for [crash calls](#-crash-calls) and
+- **The other half** waits in dollars (USDC) for [quick crashes](#-quick-crashes), [crash calls](#-crash-calls) and
   [good dips](#-good-dips-calls-for-bigger-coins).
-- **While the whole market falls** (Bitcoin below its average price of the last 200 days), everything stays in dollars.
-  That is so now, in December 2026.
+- **While the whole market falls** (Bitcoin below its average price of the last 200 days), only the quick crashes are
+  bought. Everything else stays in dollars. That is so now, in December 2026.
 
 | In tests, after costs | A year | Worst drop | 2019 (half) | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **The plan**, crash calls with SOL | **+53%** | **-15%** | -10% | +72% | +192% | 0% | +98% | +92% | +27% | +10% |
-| The plan, crash calls with the 3 coins that fell hardest | +59% | -14% | -11% | +81% | +198% | 0% | +108% | +102% | +46% | +11% |
-| The plan with only SOL, on dips and crashes | +39% | -14% | -10% | +58% | +97% | 0% | +109% | +55% | +14% | +15% |
+| **The plan**, crash calls with SOL | **+67%** | **-16%** | +5% | +110% | +200% | +14% | +98% | +108% | +25% | +18% |
+| The plan, crash calls with the 3 coins that fell hardest | +73% | -16% | +4% | +120% | +203% | +14% | +105% | +121% | +44% | +19% |
+| The plan without quick crashes | +53% | -15% | -10% | +72% | +192% | 0% | +98% | +92% | +27% | +10% |
+| Only the quick crashes | +39% | -12% | +23% | +75% | +66% | +29% | +31% | +54% | -2% | +23% |
 | Just holding BTC | +22% | -77% | -34% | +305% | +59% | -64% | +156% | +121% | -6% | -45% |
 
-Good dips were bought an hour after the call, crash calls in two halves, and every dollar was used only once. The worst
-drop is measured once a day; within a crash the money of the call was down more for some hours. **Count on clearly less
-than that:** the rules were found by looking at these same years, and it was the wild ones (2021, 2023, 2024) that made
-most of it. 2025 and 2026 are the better guide.
+Good dips were bought an hour after the call, crash calls in two halves, quick crashes 1 to 10 minutes after the call, and
+every dollar was used only once. The worst drop is measured once a day; within a crash the money of the call was down
+more for some hours. **Count on clearly less than that:** the rules were found by looking at these same years, it was the
+wild ones (2020, 2021, 2023, 2024) that made most of it, and nobody catches every call. 2025 and 2026 are the better
+guide.
+
+## ⚡ Quick crashes
+**When one big coin crashes within an hour, many traders are forced to sell at any price. Part of the fall usually comes
+back within the next hour or two, in rising markets and often in falling ones, too.** The
+[dip caller](#-dip-caller-separate-alert-only-bot) checks eight coins once a minute (KuCoin's free prices): SOL, ETH,
+DOGE, ZEC, NEAR, SUI, PEPE and HYPE. All of them swap cheaply on Solana (at most 0.1% there and back for $1,000).
+
+1. 📉 **Is it a crash?** The coin is 10 times its usual hourly move below its highest price of the last hour. In calm
+   times that is about -5%, in wild ones -15% or more. `/quick` shows how close each coin is.
+2. 🛒 **Buy it with a quarter of your dollars**, within minutes, at no more than 1% above the price of the call. If it's
+   dearer, wait up to 10 minutes for that price, then leave it.
+3. ⬇️ **If it falls much deeper** (14, then 18 usual moves) within the next hour, buy another quarter each time. The
+   deeper the crash, the more came back.
+4. ⏰ **90 minutes after the first call** it tells you to **sell all of it**, win or lose.
+5. 🧺 At most four quarters at a time, over all coins. If several crash in the same minute, those that fell most go first.
+
+**Have dollars (USDC) ready in your wallet, and swap on [jup.ag](https://jup.ag) in
+[Manual mode](https://docs.jup.ag/user-docs/trade/swap/manual-mode), where Jupiter takes no fee.** The swap button inside
+the Phantom app takes [0.85% per swap](https://help.phantom.com/hc/en-us/articles/5985106844435-Swap-tokens-in-Phantom),
+1.7% there and back: a third of the average gain.
+
+Tested on 1-minute prices since August 2019, bought by hand 1 to 10 minutes after the call at no more than 1% above it,
+0.2% cost (a call = all the purchases of a coin together):
+
+| Year | Days with calls | Calls | In rising markets | In falling markets |
+|---|---|---|---|---|
+| 2019 (from August) | 6 | 8 | -5.7% (3 calls) | +10.0% (5) |
+| 2020 | 10 | 17 | +6.3% (12) | +13.2% (5) |
+| 2021 | 18 | 32 | +10.2% (32) | none |
+| 2022 | 14 | 36 | none | +3.3% (36) |
+| 2023 | 21 | 58 | +3.0% (55) | -0.2% (3) |
+| 2024 | 14 | 56 | +7.1% (39) | +2.6% (17) |
+| 2025 | 7 | 20 | +3.9% (18) | -2.2% (2) |
+| 2026 | 13 | 28 | +5.6% (8) | +3.3% (20) |
+| **All** | **103** | **255** | **+5.7%, 86% won, worst -11%** | **+3.9%, 67% won, worst -14%** |
+
+Without the three best days it was still +4.3%. All of that in one account made +39% a year, worst drop -12%. By purchase:
+the first made +3.7%, the second +6.7%, the third +9.7%.
+
+**Why trust it?** I found the rule with SOL and ETH, wrote it down, and then tried it on data it had never seen:
+- **Eight other big coins** (XRP, DOGE, ADA, AVAX, LINK, LTC, BNB, DOT): all eight positive, in rising and in falling
+  markets. Bitcoin came later, and made only +1%.
+- **Six more coins** (ZEC, NEAR, SUI, PEPE, HYPE, TRX), looked at last: +2.6% for the first purchase, +5.2% for the
+  second, +6.8% for the third, in rising and falling markets.
+- **The years before** (Coinbase, 2016 to July 2019, BTC, ETH and LTC): +3.7%, +5.6% and +7.1%.
+- **A second exchange:** the same calls at Coinbase's prices made +2.0%, +3.8% and +5.5%, and every year since 2019 was
+  positive there.
+- **Being late costs little:** 3 minutes late it still made +3.9% per call, 5 minutes late +3.7%.
+
+**What to expect**
+- **In the falling market of 2018 and early 2019 it made nothing** (51 purchases, 0% on average). Since then falling markets
+  earned less than rising ones, and only 2 of 3 calls won.
+- **It often gets worse first.** In 1 of 3 calls the coin fell another 5% or more before the sale, in 1 of 6 another 10%. On
+  October 10, 2025, SUI was down another 77% for some minutes (90 minutes after the call: -17%). So never use borrowed
+  money, and no stop-loss: it would sell at the worst moment.
+- **It comes in bunches.** On half of the days there was only one call, on a few about ten. Then the money isn't enough for
+  all of them, and one bad hour hits every quarter at once. In between, months can pass without any call.
+- **You'll miss some.** In the crashes since August 2026 the pools on Solana stayed close to the exchange (mostly within
+  1% at the call and 0.3% at the sale), but within a minute or two many coins had bounced by 3% to 5%. 12 of the 18
+  purchases were possible within the 1% limit, and made +4.7% at the pools' own prices. The other six ran away.
+- **All coins but SOL are copies there**, issued by a bridge that could be hacked. SOL, ETH, ZEC and HYPE have big pools.
+  DOGE, NEAR, PEPE and above all SUI have small ones, so don't put thousands of dollars into those.
+- **The tests are kinder than real life.** I picked these coins knowing that they are big today, and I left Bitcoin out
+  because it did worst. The rule is frozen in `memebot/quick.py` since December 24, 2026. Only calls after that day count
+  as proof.
+
+The practice account ($1,000) pays real prices: Jupiter's offer for the same swap at that moment. When a
+[crash call](#-crash-calls) is open after the 90 minutes, it tells you to keep the coin and sell it with that call. That
+made about 1% more in tests.
+Commands: `/quick`, `/quick off`, `/quick on`, `/quick reset 500` (start again with 500 dollars).
+Without Telegram: `python -m memebot.quick`. The account is saved in `quick_calls.json`.
 
 ## 💥 Crash calls
 **When Bitcoin, ETH and SOL crash together within a few hours, many traders are forced to sell at any price. In a rising
@@ -656,8 +737,8 @@ Without Telegram: `python -m memebot.crash`. The account is saved in `crash_call
 
 ## 📉 Dip caller (separate alert-only bot)
 A second, separate Telegram bot that **only sends alerts, it never buys or sells**.
-- 💥 [Crash calls](#-crash-calls) and 🟢 [good dips](#-good-dips-calls-for-bigger-coins): rare, and the best tested
-  calls here
+- ⚡ [Quick crashes](#-quick-crashes), 💥 [crash calls](#-crash-calls) and
+  🟢 [good dips](#-good-dips-calls-for-bigger-coins): the best tested calls here
 - 🎓 Graduation calls and 📉 small-coin dips: pump.fun coins **after they graduate to PumpSwap** (straight from
   the chain, free RPC). Tests: about zero, or a loss
 - 📈 The practice [trend accounts](#-trend-accounts-practice-money), one message a day
@@ -767,7 +848,8 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `reclaim.py` | closes empty token accounts, returns their deposits |
 | `gradmode.py`, `gradcalls.py` | graduation mode and the rule it trades |
 | `dipcaller.py` | the separate alert-only bot |
-| `crash.py`, `gooddip.py`, `trend.py` | crash calls, good-dip calls and trend accounts (practice money) |
+| `quick.py`, `crash.py`, `gooddip.py` | quick crashes, crash calls and good-dip calls (practice money) |
+| `trend.py` | trend accounts (practice money) |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
 | `telegram.py` | alerts + remote commands |
 | `bot.py` | main loop |

@@ -1,0 +1,370 @@
+"""Quick crashes: the calls match the research, and the practice money adds up at real swap prices."""
+import json
+import math
+from pathlib import Path
+
+import pytest
+
+from memebot import dipcaller
+from memebot import quick as Q
+
+CASE = json.loads(Path(__file__).with_name("quick_prices.json").read_text(encoding="utf-8"))
+CALL = CASE["call"]                          # the minute in which SOL's crash of 2026-02-06 reached the limit
+SEEN = (CALL + 1) * 60.0                     # that minute is over
+SYMBOL = {mint: c for c, (mint, _) in Q.COINS.items()} | {Q.USDC: "USDC"}
+
+
+def price(c: str, k: int) -> float:
+    """The price of a coin at the end of the minute k minutes after the call of SOL."""
+    x = CASE["coins"].get(c)
+    return x["m"][CALL + k - CASE["minute0"]] if x else 100.0
+
+
+class Prices:
+    """Answers like the exchange did, up to one moment. Nothing newer ever gets out. Other coins never move."""
+
+    def __init__(self, btc=50_000.0):
+        self.now, self.down, self.btc, self.wrong = 0.0, set(), btc, {}     # btc: its price on all days before
+
+    def at(self, c, m):
+        return self.wrong.get((c, m - CALL), price(c, min(m - CALL, 199)))
+
+    def prices(self, tries=5):
+        if self.down:
+            raise ConnectionError("KuCoin: HTTP 503")
+        return {c: (self.at(c, int(self.now // 60) - 1),) * 2 for c in (*Q.COINS, "BTC")}
+
+    def candles(self, c, kind, start, now, tries=5):
+        if c in self.down:
+            raise ConnectionError("KuCoin: HTTP 503")
+        now = min(now, self.now)
+        if kind == "1day":
+            return [[d * 86400, self.btc, self.btc, 1.0] for d in range(int(start // 86400), int(now // 86400) + 1)]
+        if kind == "1hour":
+            h = CASE["coins"].get(c, {}).get("h") or [100.0, 101.0] * 378
+            q = [[(CASE["hour0"] + k) * 3600, h[k], h[min(k + 1, len(h) - 1)], 1.0] for k in range(len(h))]
+            return [x for x in q if start <= x[0] < now]
+        first = max(CASE["minute0"], math.ceil(start / 60))
+        return [[m * 60, 1.0, self.at(c, min(m, int(now // 60) - 1)), 1.0] for m in range(first, math.ceil(now / 60))]
+
+
+class Offers:
+    """Jupiter's offers: the exchange price, a bit worse in both directions. dearer: how much later the pools fall."""
+
+    def __init__(self, api):
+        self.api, self.cost, self.dearer, self.silent, self.asked = api, 0.0005, {}, False, []
+
+    def offer(self, give, get, amount, tries=2):
+        give, get = SYMBOL[give], SYMBOL[get]
+        self.asked.append((give, get))
+        if self.silent:
+            return None
+        c = give if get == "USDC" else get
+        px, unit = self.api.at(c, int(self.api.now // 60) - 1) * (1 + self.dearer.get(c, 0.0)), 10 ** Q.COINS[c][1]
+        if give == "USDC":
+            return int(amount / 1e6 / px * (1 - self.cost) * unit)
+        return int(amount / unit * px * (1 - self.cost) * 1e6)
+
+
+class Crash:
+    lot = None
+
+
+@pytest.fixture
+def world():
+    api, sent = Prices(), []
+    calls = Q.QuickCrashes(send=sent.append, path=None, api=api, swaps=Offers(api), crash=Crash())
+
+    def at(minutes: float, bot=None):
+        """The check so many minutes after SOL's crash was seen."""
+        api.now = SEEN + minutes * 60 + 2
+        sent[:] = []
+        (bot or calls).check(api.now)
+        return list(sent)
+    return calls, api, at
+
+
+def test_the_depths_match_the_research(world):
+    calls, api, _ = world
+    api.now = SEEN + 60 * 60
+    for c, x in CASE["deep"].items():
+        calls.load(c, api.now)
+        for k, deep in x.items():
+            assert calls.depth(c, CALL + int(k))[0] == pytest.approx(deep, abs=2e-3), (c, k)
+
+
+def exchange(c: str, bought: list, sold: int) -> float:
+    """What the exchange prices made of it, 0.1% cost per swap."""
+    return sum(price(c, sold) * 0.999 / (price(c, k) * 1.001) for k in bought) / len(bought) - 1
+
+
+SOL, DOGE = exchange("SOL", [0, 1, 6], 90), exchange("DOGE", [1], 91)
+
+
+def test_the_real_crash_minute_by_minute(world):
+    calls, api, at = world
+    heard = {k: t for k in range(-15, 110) if (t := at(k))}
+    # SOL first, a minute later more SOL and Dogecoin, then more SOL: that was all the money
+    assert list(heard) == [0, 1, 6, 90, 91] and [len(t) for t in heard.values()] == [1, 2, 1, 1, 1]
+    text = heard[0][0]
+    assert "QUICK CRASH: buy SOL now" in text and Q.clock(SEEN + 5400) in text and Q.TESTED[True] in text
+    assert f"now {Q.usd(price('SOL', 0))}: <b>a quarter</b> of your dollars" in text and "rising markets" in text
+    assert f"below <b>{Q.usd(price('SOL', 0) * 1.01)}</b>" in text and "<code>" not in text
+    buy, more = heard[1]
+    assert "buy DOGE now" in buy and Q.COINS["DOGE"][0] in buy
+    assert "SOL fell further: buy more" in more and Q.DEEPER in more
+    assert f"now {Q.usd(price('SOL', 1))}: <b>another quarter</b>" in more
+    assert f"now {Q.usd(price('SOL', 6))}: <b>another quarter</b>" in heard[6][0] and "DOGE" not in heard[6][0]
+    assert {x["coin"]: x["result"] for x in calls.past} == pytest.approx(dict(SOL=SOL, DOGE=DOGE), rel=1e-6)
+    assert [x["parts"] for x in calls.past] == [3, 1] and SOL > 0.08 and DOGE > 0.08 and calls.lots == {}
+    text = heard[90][0]
+    assert "✅" in text and "90 minutes are over: sell SOL now" in text and f"<b>{SOL:+.1%}</b>" in text
+    assert f"SOL bought at {' and '.join(Q.usd(price('SOL', k)) for k in (0, 1, 6))}, now " in text
+    assert "2 of 2 won" in heard[91][0] and "(2 bought)" in heard[91][0]
+
+
+def test_the_practice_money(world):
+    calls, api, at = world
+    keep = 0.9995                                        # one swap at the offer of that moment
+    for k in range(-15, 10):
+        at(k)
+    assert {c: x["usd"] for c, x in calls.lots.items()} == pytest.approx(dict(SOL=750, DOGE=250))
+    assert calls.cash == pytest.approx(0) and calls.used() == 4
+    tokens = {"SOL": sum(250 * keep / price("SOL", k) for k in (0, 1, 6)), "DOGE": 250 * keep / price("DOGE", 1)}
+    assert {c: x["tokens"] / 10 ** Q.COINS[c][1] for c, x in calls.lots.items()} == pytest.approx(tokens)
+    for k in range(10, 92):
+        at(k)
+    back = [tokens["SOL"] * price("SOL", 90) * keep, tokens["DOGE"] * price("DOGE", 91) * keep]
+    assert calls.cash == pytest.approx(sum(back)) and calls.cash > 1080 and f"${calls.cash:,.2f}" in calls.status()
+    assert [x["real"] for x in calls.past] == pytest.approx([back[0] / 750 - 1, back[1] / 250 - 1])
+
+
+def test_all_the_money_in_use(world):
+    calls, api, at = world
+    at(-15)
+    calls.lots["PEPE"] = dict(t=SEEN - 1200, due=SEEN + 4200, high=5.0, usual=0.01, since=9, steps=3, px=[100.0] * 3,
+                              parts=3, usd=750.0, tokens=int(7.5e4), todo=0, limit=101.0, until=0.0, deep=20.0)
+    calls.cash = 250.0
+    heard = {k: t for k in range(-14, 30) if (t := at(k))}
+    assert list(heard) == [0] and calls.lots["SOL"]["usd"] == 250 and calls.cash == 0 and calls.used() == 4
+    assert dict(t=SEEN + 60, coin="DOGE", missed="money") in calls.past and "all the money was in use" in calls.status()
+
+
+def test_no_more_buys_in_the_last_half_hour(world):
+    calls, api, at = world
+    for k in range(-15, 1):
+        at(k)
+    calls.lots["SOL"]["t"] -= 3600
+    assert "buy DOGE now" in at(1)[0] and len(calls.lots["SOL"]["px"]) == 1
+
+
+def test_a_falling_market_is_called_too(world):
+    calls, api, at = world
+    api.btc = 90_000.0
+    at(-15)
+    text = at(0)[0]
+    assert "falling markets like now" in text and Q.TESTED[False] in text and calls.lots["SOL"]["usd"] == 250
+
+
+def test_bitcoin_itself_is_not_called(world):
+    calls, api, at = world
+    for k in range(-15, 60):
+        assert not any("BTC" in text for text in at(k))
+    assert calls.depth("BTC", CALL)[0] > 10 and "BTC" not in calls.last
+
+
+def test_solana_too_expensive_first(world):
+    calls, api, at = world
+    calls.swaps.dearer = dict(SOL=0.5)
+    at(-15)
+    assert "buy SOL now" in at(0)[0] and calls.lots["SOL"]["usd"] == 0 and calls.cash == 1000
+    at(1)
+    assert calls.lots["SOL"]["todo"] == 2 and calls.lots["DOGE"]["usd"] == 250
+    calls.swaps.dearer = {}
+    assert at(2) == [] and calls.lots["SOL"]["usd"] == 500 and calls.lots["SOL"]["todo"] == 0
+
+
+def test_solana_stays_too_expensive(world):
+    calls, api, at = world
+    calls.swaps.dearer = {c: 0.5 for c in Q.COINS}
+    heard = {k: t for k in range(-15, 95) if (t := at(k))}
+    assert calls.cash == 1000 and "not bought, on Solana it stayed too expensive" in heard[90][0]
+    assert [x["real"] for x in calls.past] == [None] * 2 and "at the real prices" not in heard[91][0]
+    assert [x["result"] for x in calls.past] == pytest.approx([SOL, DOGE])                 # but the call itself counts
+
+
+def test_jupiter_does_not_answer(world):
+    calls, api, at = world
+    calls.swaps.silent = True
+    at(-15)
+    at(0)
+    assert calls.lots["SOL"]["tokens"] / 1e9 == pytest.approx(250 * 0.999 / price("SOL", 0))
+    for k in range(1, 91):
+        at(k)
+    assert calls.past[0]["real"] == pytest.approx(SOL, abs=1e-3)
+
+
+def test_one_wrong_price_is_no_crash(world):
+    calls, api, at = world
+    api.wrong = {("NEAR", -40): 130.0}                   # one minute 30% too high: the prices after it are normal
+    assert at(-41) == [] and at(-39) == [] and calls.depth("NEAR", CALL - 39)[0] > 20 and calls.lots == {}
+    assert at(-30) == [] and calls.past == []
+
+
+def test_a_crash_call_is_open(world):
+    calls, api, at = world
+    for k in range(-15, 1):
+        at(k)
+    calls.crash.lot = dict(watch=False, due=SEEN + 200 * 60)
+    for k in range(1, 90):
+        at(k)
+    text, = at(90)
+    assert "keep SOL" in text and "sell it together with that one" in text and Q.clock(SEEN + 200 * 60) in text
+    assert calls.lots["SOL"]["due"] == SEEN + 200 * 60 and calls.past == []
+    assert "keep DOGE" in at(91)[0] and at(92) == at(150) == []
+    calls.crash.lot = None
+    assert "sell SOL and DOGE now" in at(200)[0] and calls.lots == {}
+
+
+def test_a_watched_crash_call_changes_nothing(world):
+    calls, api, at = world
+    calls.crash.lot = dict(watch=True, due=SEEN + 200 * 60)
+    for k in range(-15, 90):
+        at(k)
+    assert "sell SOL now" in at(90)[0]
+
+
+@pytest.mark.parametrize("late,called", [(1, True), (4, True), (8, False), (60, False)])
+def test_a_crash_while_the_bot_was_off(world, late, called):
+    calls, api, at = world
+    at(-20)
+    texts = at(late)
+    assert calls.last == dict(SOL=SEEN, DOGE=SEEN + 60)
+    if called:                                           # one message for everything found
+        assert len(texts) == 1 and "buy SOL and DOGE now" in texts[0] and "<b>half</b> of your dollars" in texts[0]
+        assert calls.lots["SOL"]["px"] == pytest.approx([price("SOL", late)] * 2)
+        assert calls.lots["SOL"]["due"] == SEEN + 5400
+    else:
+        assert texts == [] and calls.lots == {} and "missed, the bot was off" in calls.status()
+        assert dict(t=SEEN, coin="SOL", missed="off") in calls.past
+    assert at(late + 0.1) == []
+
+
+def test_a_new_bot_does_not_report_old_crashes(world):
+    calls, api, at = world
+    assert at(60) == [] and calls.past == [] and calls.lots == {}
+
+
+def test_sold_at_the_price_of_that_time_if_the_bot_was_off(world):
+    calls, api, at = world
+    for k in range(-15, 8):
+        at(k)
+    asked = len(calls.swaps.asked)
+    text, = at(150)
+    assert "It was time to sell SOL and DOGE" in text and len(calls.swaps.asked) == asked
+    for c, k in (("SOL", 91), ("DOGE", 92)):             # the closing price of the minute after
+        assert f"now {Q.usd(price(c, k))}" in text
+
+
+def test_no_connection_changes_nothing(world):
+    calls, api, at = world
+    at(-20)
+    api.down = {*Q.COINS, "BTC"}
+    with pytest.raises(ConnectionError):
+        at(0)
+    assert calls.checked == CALL - 20 and calls.lots == {}
+    api.down = set()
+    assert "buy SOL" in at(3)[0]                         # found afterwards
+
+
+def test_a_coin_without_prices_does_not_stop_the_others(world):
+    calls, api, at = world
+    at(-14)                                              # the day changes on the way: yesterday's average is fine, too
+    api.down = {"SOL", "BTC"}
+    assert at(0) == [] and "buy DOGE now" in at(1)[0] and calls.minute["SOL"] == CALL - 14
+    api.down = set()
+    assert "buy SOL now" in at(2)[0]
+
+
+def test_no_check_without_bitcoins_price(world):
+    calls, api, at = world
+    api.down = {"BTC"}
+    with pytest.raises(ConnectionError, match="503"):
+        at(0)
+    assert calls.lots == {}
+
+
+def test_a_restart_keeps_everything(world, tmp_path):
+    _, api, at = world
+    path = str(tmp_path / "quick_calls.json")
+
+    def new():
+        return Q.QuickCrashes(send=lambda x: None, path=path, api=api, swaps=Offers(api))
+    a = new()
+    for k in range(-15, 5):
+        at(k, a)
+    b = new()
+    assert b.lots == json.loads(json.dumps(a.lots)) and (b.last, b.minute, b.on) == (a.last, a.minute, True)
+    assert b.cash == a.cash and at(5, b) == []
+    for k in range(6, 95):
+        at(k, b)
+    assert len(b.past) == 2 and new().cash == pytest.approx(b.cash)
+
+
+@pytest.mark.parametrize("text", ["", "[]", "{}", '{"on": true}', '{"on": true, "minute": 5}'])
+def test_a_broken_file_does_not_stop_the_bot(tmp_path, text):
+    path = tmp_path / "quick_calls.json"
+    path.write_text(text, encoding="utf-8")
+    assert Q.QuickCrashes(path=str(path), api=Prices()).cash == 1000
+    assert (tmp_path / "quick_calls.json.bad").exists()
+
+
+def test_commands(world):
+    calls, api, at = world
+    assert "Loading prices" in calls.command("")
+    at(-1)
+    text = calls.command("")
+    assert "▶️ on" in text and "SOL 9.1, DOGE 7.7" in text and "$1,000.00" in text and "Finished calls" not in text
+    assert "⏸ off" in calls.command("off") and not calls.on
+    assert "▶️ on" in calls.command("on") and calls.on and calls.minute == {}
+    at(0)
+    assert "⚡ SOL, called" in calls.status() and "Sell on" in calls.status()
+    assert "$500" in calls.command("reset 500") and calls.cash == calls.usd0 == 500 and calls.lots == {}
+    assert calls.last == {"SOL": SEEN} and not any("SOL" in text for text in at(1))      # not called again
+    for bad in ("reset x", "reset 1", "what"):
+        assert "/quick" in calls.command(bad) and calls.command(bad).startswith("Us")
+
+
+class Answer:
+    status_code = 200
+
+    def __init__(self, x):
+        self.x = x
+
+    def json(self):
+        return self.x
+
+
+def test_the_offers():
+    asked = []
+
+    class Session:
+        def get(self, url, timeout, params):
+            asked.append(params)
+            return Answer(answers.pop(0))
+    answers = [{"outAmount": "123"}, {"error": "x"}, {"outAmount": "7"}, {}, []]
+    s = Q.Swaps(session=Session(), gap=0)
+    assert s.offer(Q.USDC, Q.SOL_MINT, 250.7e6) == 123 and asked[0]["amount"] == 250700000
+    assert s.offer(Q.USDC, Q.SOL_MINT, 1e6) == 7 and s.offer(Q.USDC, Q.SOL_MINT, 1e6) is None and answers == []
+
+
+def test_the_rule_is_frozen():
+    r = Q.RULE
+    assert (r.steps, r.back, r.middle, r.usual, r.hold, r.more, r.parts, r.above, r.wait, r.cost, r.too_late) == (
+        (10.0, 14.0, 18.0), 60, 3.0, 720, 90, 60, 4, 0.01, 10, 0.001, 5)
+    assert all(32 <= len(mint) <= 44 and 4 <= digits <= 9 for mint, digits in Q.COINS.values())
+    assert Q.LOOK_BACK + r.back + 30 < 1500 and "SOL" in Q.COINS and "BTC" not in Q.COINS
+
+
+def test_the_dip_caller_knows_the_command():
+    assert "/quick" in dipcaller.HELP and "quick" in [x for x, _ in dipcaller.MENU]

@@ -96,7 +96,8 @@ def alone(coin: str) -> dict:
 def test_the_scores_match_the_research(world):
     calls, api, _ = world
     api.now = SEEN + 250 * 60
-    calls.load(api.now)
+    for c in C.RULE.coins:
+        calls.load(c, api.now)
     for k, score in CASE["scores"].items():
         assert calls.score(CALL + int(k))[0] == pytest.approx(score, abs=2e-4), k
 

@@ -5,8 +5,9 @@ RPC websocket) and calls out a dip when a coin that ran up has pulled back and
 buyers are stepping in again. Every call is followed up 15 and 60 minutes later
 and scored, so /stats shows how good the calls really are. It also makes graduation
 calls (see gradcalls.py): coins with strong real demand right as they graduate, good-dip calls
-(see gooddip.py): rare days in rising markets when many strong bigger coins fall hard together, and
-crash calls (see crash.py): hours in which Bitcoin, ETH and SOL crash together.
+(see gooddip.py): rare days in rising markets when many strong bigger coins fall hard together,
+crash calls (see crash.py): hours in which Bitcoin, ETH and SOL crash together, and quick crashes
+(see quick.py): one big coin crashes within an hour, in any market.
 
 Run:  python -m memebot.dipcaller        (Windows: start_dipcaller.bat)
 Needs its OWN Telegram bot token (a second bot from @BotFather), in
@@ -30,6 +31,7 @@ from pathlib import Path
 from .crash import CrashCalls
 from .gooddip import GoodDips
 from .gradcalls import GradCaller, is_graduation
+from .quick import QuickCrashes
 from .trend import TrendAccount
 
 log = logging.getLogger("dipcaller")
@@ -484,7 +486,7 @@ class DipCaller:
         if arg.strip().lower() in ("on", "off"):
             self.dips_on = arg.strip().lower() == "on"
         return (f"📉 Small-coin dip calls are {'on' if self.dips_on else 'off'}. Switch with /dips on or /dips off. "
-                "The better tested calls: /crash and /gooddip")
+                "The better tested calls: /quick, /crash and /gooddip")
 
     # ---------- chain stream ----------
     def stream(self, url: str, stop: threading.Event):
@@ -552,26 +554,29 @@ def esc(s) -> str:
     return html.escape(str(s or ""), quote=False)
 
 
-HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n"
-        "🎓 <b>Graduation calls</b>: a coin just moved to PumpSwap with strong real demand. Buy within "
-        "30 seconds or skip it, and sell when I tell you (about 4 minutes at most).\n"
+HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n\n<b>The best tested calls:</b>\n"
+        "⚡ <b>Quick crashes</b>: one big coin crashes within an hour. Buy it within minutes, and sell 90 minutes "
+        "later. The only call here that also earned in falling markets.\n"
+        "💥 <b>Crash calls</b>: Bitcoin, ETH and SOL crash together within hours. Buy SOL or the coins that fell "
+        "hardest within minutes, and sell 4 hours later. Rare, and only to watch while the market falls.\n"
         "🟢 <b>Good dips</b>: many strongly rising bigger coins fell hard on the same day, in a rising market. Buy, "
         "and sell 3 days later. Rare, and none while the market falls.\n"
-        "💥 <b>Crash calls</b>: Bitcoin, ETH and SOL crash together within hours. Buy SOL or the coins that fell "
-        "hardest within minutes, and sell 4 hours later. Rare, and only to watch while the market falls. These two "
-        "are the best tested calls here.\n"
-        "📉 <b>Small-coin dips</b>: a pump.fun coin that ran up has pulled back and buyers are coming back. "
-        "Watch only: on past coins these lost money.\n"
         "📈 <b>Trend accounts</b>: practice money that follows the one idea that held up over years of "
-        "tests. One message a day.\n\n"
-        "/status - what it's watching\n/crash - how close a crash call is, and its results (/crash off, on)\n"
+        "tests. One message a day.\n\n<b>Only for fun:</b>\n"
+        "🎓 <b>Graduation calls</b>: a coin just moved to PumpSwap with strong real demand. Buy within "
+        "30 seconds or skip it, and sell when I tell you (about 4 minutes at most). About zero after costs.\n"
+        "📉 <b>Small-coin dips</b>: a pump.fun coin that ran up has pulled back and buyers are coming back. "
+        "Watch only: on past coins these lost money.\n\n"
+        "/status - what it's watching\n/quick - how close a quick crash is, and the results (/quick off, on)\n"
+        "/crash - how close a crash call is, and its results (/crash off, on)\n"
         "/gooddip - how close a good dip is, and its results (/gooddip off, on)\n"
         "/trend - the practice accounts (/trend off, /trend on)\n"
         "/grads - graduation call scorecard (/grads off, /grads on)\n"
         "/dips off - stop small-coin dip calls (/dips on)\n/stats - how good those have been\n"
         "/rules - the small-coin dip rules\n/set NAME VALUE - change a rule, e.g. /set dipmin 40\n"
         "/pause - stop calling\n/resume - start again\n/help - this message")
-MENU = [("status", "What it's watching"), ("crash", "💥 Crash calls: how close, and the results"),
+MENU = [("status", "What it's watching"), ("quick", "⚡ Quick crashes: how close, and the results"),
+        ("crash", "💥 Crash calls: how close, and the results"),
         ("gooddip", "🟢 Good dips: how close, and the results"),
         ("trend", "📈 Trend accounts (practice money)"), ("grads", "Graduation call scorecard, on/off"),
         ("dips", "Small-coin dip calls on/off"), ("stats", "How good those have been"),
@@ -623,10 +628,12 @@ def main():
                                                   flush=True))
     dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE, grads=GradCaller())
     trend, good, crash = TrendAccount(send=send), GoodDips(send=send), CrashCalls(send=send)
+    quick = QuickCrashes(send=send, crash=crash)
     if tg:
         tg.command("trend")(trend.command)
         tg.command("gooddip")(good.command)
         tg.command("crash")(crash.command)
+        tg.command("quick")(quick.command)
         tg.command("status")(lambda a: dc.status())
         tg.command("stats")(lambda a: dc.stats())
         tg.command("grads")(dc.grads_command)
@@ -654,6 +661,7 @@ def main():
     threading.Thread(target=trend.run, args=(stop,), daemon=True).start()
     threading.Thread(target=good.run, args=(stop,), daemon=True).start()
     threading.Thread(target=crash.run, args=(stop,), daemon=True).start()
+    threading.Thread(target=quick.run, args=(stop,), daemon=True).start()
     log.info("dip caller running (alerts only, never trades). Ctrl+C to stop.")
     try:
         tick = 0

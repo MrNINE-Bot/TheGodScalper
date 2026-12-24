@@ -94,32 +94,140 @@ def usual_move(opens: list) -> float:
     return min(0.2, max(0.002, math.sqrt(sum(q) / len(q))))
 
 
-class CrashCalls:
-    """Looks at the three coins once a minute, sends the calls, and follows them with practice money."""
+class Caller:
+    """What crash calls and quick crashes (quick.py) share: the prices of some coins minute by minute, their usual
+    hourly moves, Bitcoin against its 200-day average, the file with the practice money, and on, off and reset."""
+    NAME, KEEP = "", ()             # the Telegram command, and what the file keeps
 
-    def __init__(self, send=print, path: str | None = STATE_FILE, api: KuCoin | None = None):
+    def __init__(self, send, path: str | None, api: KuCoin | None, rule, coins: tuple, back: int):
         self.send, self.path, self.api = send, path, api or KuCoin()
+        self.rule, self.coins, self.back = rule, coins, back     # back: minutes a rule looks back
         self.lock = threading.RLock()
-        self.close: dict = {c: {} for c in RULE.coins}   # log of the closing price of each minute
-        self.opens: dict = {c: {} for c in RULE.coins}   # log of the opening price of each hour
+        self.close: dict = {c: {} for c in coins}        # log of the closing price of each minute
+        self.opens: dict = {c: {} for c in coins}        # log of the opening price of each hour
         self.now: dict = {}                              # newest prices
         self.days: tuple = (0, [])                       # Bitcoin's daily opening prices (logs), and their day
-        self.top: list = []                              # the most traded coins
-        self.solana: list = []                           # the big Solana coins with enough trades
-        self.listed, self.again = 0, 0.0                 # day of these two lists, and when to try again
         self.problem = ""
         self.new_account(START_USD)
         if path and Path(path).exists():
             try:
-                x = json.loads(Path(path).read_text(encoding="utf-8"))
-                self.on, self.minute, self.last, self.usd0, self.cash, self.lot, self.past = (
-                    bool(x["on"]), int(x["minute"]), float(x["last"]), float(x["usd0"]),
-                    {way: float(x["cash"][way]) for way in WAYS}, dict(x["lot"]) if x["lot"] else None,
-                    list(x["past"]))
-            except (ValueError, KeyError, TypeError, OSError) as e:
+                self.read(json.loads(Path(path).read_text(encoding="utf-8")))
+            except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
                 log.error("%s can't be read (%s): starting a new practice account", path, type(e).__name__)
                 os.replace(path, path + ".bad")
                 self.new_account(START_USD)
+
+    def save(self):
+        if self.path:
+            x = {k: getattr(self, k) for k in self.KEEP}
+            Path(self.path + ".tmp").write_text(json.dumps(x), encoding="utf-8")
+            os.replace(self.path + ".tmp", self.path)
+
+    # ---------- looking at the market ----------
+    def load(self, c: str, now: float):
+        """The newest prices of a coin: minutes since the last look, hours once an hour."""
+        minute, hour = int(now // 60) - 1, int(now // HOUR)
+        old = self.close[c]
+        first = minute - LOOK_BACK - self.back - 30      # KuCoin sends up to 1,500 minutes at once
+        start = max(old) - 2 if old and max(old) > first else first
+        q = self.api.candles(c, "1min", start * 60, now + 60, tries=2)
+        if not q or q[-1][0] // 60 < minute - 5:
+            raise ConnectionError(f"KuCoin: no fresh prices of {c}")
+        self.now[c] = q[-1][2]
+        old.update({int(t // 60): math.log(close) for t, _, close, _ in q if close > 0})
+        for m in range(max(first, min(old)) + 1, minute + 2):
+            if m not in old:
+                old[m] = old[m - 1]                      # no trades: the price stays
+        self.close[c] = {m: p for m, p in old.items() if m >= first}
+        if hour not in self.opens[c]:
+            q = self.api.candles(c, "1hour", (hour - self.rule.usual - 30) * HOUR, now + 60, tries=2)
+            p, close = {}, None
+            have = {int(t // HOUR): (o, cl) for t, o, cl, _ in q if o > 0 and cl > 0}
+            for h in range(hour - self.rule.usual - 30, hour + 1):
+                o, close = have.get(h, (close, close))
+                if o:
+                    p[h] = math.log(o)
+            if len(p) < self.rule.usual:
+                raise ConnectionError(f"KuCoin: prices of {c} are missing")
+            self.opens[c] = p
+
+    def usual(self, c: str, hour: int) -> float:
+        return usual_move([self.opens[c][h] for h in range(hour - self.rule.usual, hour + 1) if h in self.opens[c]])
+
+    def market(self, now: float) -> float:
+        """How far Bitcoin is above its average price of the last 200 days, below zero = a falling market."""
+        day, q = int(now // DAY), []
+        if self.days[0] != day:
+            try:
+                q = self.api.candles("BTC", "1day", (day - self.rule.market + 1) * DAY, now + 60, tries=2)
+            except ConnectionError:
+                if not self.days[1]:
+                    raise
+            if len(q) >= 0.9 * self.rule.market:
+                self.days = (day, [math.log(x[1]) for x in q])
+            elif not self.days[1]:                       # yesterday's average is nearly the same
+                raise ConnectionError("KuCoin: Bitcoin's prices are missing")
+        return math.exp(math.log(self.now["BTC"]) - sum(self.days[1]) / len(self.days[1])) - 1
+
+    def price_at(self, coins: set, t: float, now: float) -> dict:
+        """The prices at that moment. More than 2 minutes ago (the bot was off): the closing prices of that minute."""
+        if now - t < 120:
+            q = self.api.prices(tries=2)
+            return {c: q[c][0] for c in coins if c in q}
+        q = {c: self.api.candles(c, "1min", t, t + 3600, tries=2) for c in coins}
+        return {c: x[0][2] for c, x in q.items() if x}
+
+    def lists(self, now: float):
+        """More to load now and then, after the check of a minute."""
+
+    # ---------- Telegram ----------
+    def run(self, stop: threading.Event):
+        while not stop.is_set():
+            try:
+                if self.on:
+                    self.check()
+                    self.lists(time.time())
+            except Exception as e:
+                if not self.problem:
+                    log.warning("/%s: %s: %s, trying again every minute", self.NAME, type(e).__name__, e)
+                self.problem = f"{type(e).__name__}: {e}"
+            stop.wait(62 - time.time() % 60)             # 2 seconds after the next full minute
+
+    def command(self, arg: str) -> str:
+        a = arg.strip().lower().split()
+        if a and a[0] in ("on", "off"):
+            with self.lock:
+                if a[0] == "on" and not self.on:
+                    self.minute = type(self.minute)()    # don't look back at the time it was off
+                self.on = a[0] == "on"
+                self.save()
+        elif a and a[0] == "reset":
+            try:
+                money = float(a[1].replace("$", "").replace(",", "")) if len(a) > 1 else START_USD
+            except ValueError:
+                money = 0
+            if not 50 <= money <= 1e7:
+                return f"Usage: /{self.NAME} reset 1000 (a new practice account with 1,000 dollars)"
+            with self.lock:
+                minute, last = self.minute, self.last
+                self.new_account(money)
+                self.minute, self.last = minute, last
+                self.save()
+            return f"🔄 New practice account with ${money:,.0f}."
+        elif a:
+            return f"Use /{self.NAME}, /{self.NAME} on, /{self.NAME} off or /{self.NAME} reset 1000"
+        return self.status()
+
+
+class CrashCalls(Caller):
+    """Looks at the three coins once a minute, sends the calls, and follows them with practice money."""
+    NAME, KEEP = "crash", ("on", "minute", "last", "usd0", "cash", "lot", "past")
+
+    def __init__(self, send=print, path: str | None = STATE_FILE, api: KuCoin | None = None):
+        self.top: list = []                              # the most traded coins
+        self.solana: list = []                           # the big Solana coins with enough trades
+        self.listed, self.again = 0, 0.0                 # day of these two lists, and when to try again
+        super().__init__(send, path, api, RULE, RULE.coins, RULE.falls[-1][0])
 
     def new_account(self, usd_: float):
         self.on, self.minute, self.last = True, 0, 0.0   # minute: the last one looked at; last: time of the last call
@@ -128,43 +236,10 @@ class CrashCalls:
         self.lot: dict | None = None                     # the open call
         self.past: list = []                             # finished calls, and the ones missed
 
-    def save(self):
-        if self.path:
-            x = {k: getattr(self, k) for k in ("on", "minute", "last", "usd0", "cash", "lot", "past")}
-            Path(self.path + ".tmp").write_text(json.dumps(x), encoding="utf-8")
-            os.replace(self.path + ".tmp", self.path)
-
-    # ---------- looking at the market ----------
-    def load(self, now: float):
-        """The newest prices: minutes since the last look, hours once an hour."""
-        minute, hour = int(now // 60) - 1, int(now // HOUR)
-        for c in RULE.coins:
-            old = self.close[c]
-            first = minute - LOOK_BACK - RULE.falls[-1][0] - 30      # KuCoin sends up to 1,500 minutes at once
-            start = max(old) - 2 if old and max(old) > first else first
-            q = self.api.candles(c, "1min", start * 60, now + 60, tries=2)
-            if not q or q[-1][0] // 60 < minute - 5:
-                raise ConnectionError(f"KuCoin: no fresh prices of {c}")
-            self.now[c] = q[-1][2]
-            old.update({int(t // 60): math.log(close) for t, _, close, _ in q if close > 0})
-            for m in range(max(first, min(old)) + 1, minute + 2):
-                if m not in old:
-                    old[m] = old[m - 1]                  # no trades: the price stays
-            self.close[c] = {m: p for m, p in old.items() if m >= first}
-            if hour not in self.opens[c]:
-                q = self.api.candles(c, "1hour", (hour - RULE.usual - 30) * HOUR, now + 60, tries=2)
-                p, close = {}, None
-                have = {int(t // HOUR): (o, cl) for t, o, cl, _ in q if o > 0 and cl > 0}
-                for h in range(hour - RULE.usual - 30, hour + 1):
-                    o, close = have.get(h, (close, close))
-                    if o:
-                        p[h] = math.log(o)
-                if len(p) < RULE.usual:
-                    raise ConnectionError(f"KuCoin: prices of {c} are missing")
-                self.opens[c] = p
-
-    def usual(self, c: str, hour: int) -> float:
-        return usual_move([self.opens[c][h] for h in range(hour - RULE.usual, hour + 1) if h in self.opens[c]])
+    def read(self, x: dict):
+        self.on, self.minute, self.last, self.usd0, self.cash, self.lot, self.past = (
+            bool(x["on"]), int(x["minute"]), float(x["last"]), float(x["usd0"]),
+            {way: float(x["cash"][way]) for way in WAYS}, dict(x["lot"]) if x["lot"] else None, list(x["past"]))
 
     def score(self, minute: int) -> tuple[float, dict]:
         """(average score, {coin: (its score, minutes of its worst fall, that fall)}) at the end of this minute."""
@@ -175,23 +250,14 @@ class CrashCalls:
                           math.exp(p[minute] - p[minute - w]) - 1) for w, k in RULE.falls if minute - w in p)
         return sum(min(RULE.most, x[0]) for x in out.values()) / len(out), out
 
-    def market(self, now: float) -> float:
-        """How far Bitcoin is above its average price of the last 200 days, below zero = a falling market."""
-        day = int(now // DAY)
-        if self.days[0] != day:
-            q = self.api.candles("BTC", "1day", (day - RULE.market + 1) * DAY, now + 60, tries=2)
-            if len(q) < 0.9 * RULE.market:
-                raise ConnectionError("KuCoin: Bitcoin's prices are missing")
-            self.days = (day, [math.log(x[1]) for x in q])
-        return math.exp(math.log(self.now["BTC"]) - sum(self.days[1]) / len(self.days[1])) - 1
-
     def check(self, now: float | None = None) -> bool:
         """The check of the last full minute, and of the ones before if the bot was off. False: already done."""
         now = now or time.time()
         minute = int(now // 60) - 1
         if minute <= self.minute:
             return False
-        self.load(now)
+        for c in RULE.coins:
+            self.load(c, now)
         texts, above = [], self.market(now)
         with self.lock:
             if self.lot and self.lot["later"] and now >= self.lot["later"]:
@@ -333,14 +399,6 @@ class CrashCalls:
         return (f"⚪ You missed a crash call on {clock(t)}, while I was off: Bitcoin, ETH and SOL crashed together. "
                 f"It's too late to follow, the bounce starts within minutes.")
 
-    def price_at(self, coins: set, t: float, now: float) -> dict:
-        """The prices at that moment. More than 2 minutes ago (the bot was off): the closing prices of that minute."""
-        if now - t < 120:
-            q = self.api.prices(tries=2)
-            return {c: q[c][0] for c in coins if c in q}
-        q = {c: self.api.candles(c, "1min", t, t + 3600, tries=2) for c in coins}
-        return {c: x[0][2] for c, x in q.items() if x}
-
     def sell(self, now: float) -> str:
         """4 hours are over: sell everything, and write how it went."""
         x = self.lot
@@ -381,19 +439,6 @@ class CrashCalls:
             out.append(f"{sign} {name}: ${v:,.2f} ({pct(v / self.usd0 - 1)})")
         return "\n".join(out + [x for x in (self.results(), self.results(True)) if x])
 
-    # ---------- Telegram ----------
-    def run(self, stop: threading.Event):
-        while not stop.is_set():
-            try:
-                if self.on:
-                    self.check()
-                    self.lists(time.time())
-            except Exception as e:
-                if not self.problem:
-                    log.warning("crash calls: %s: %s, trying again every minute", type(e).__name__, e)
-                self.problem = f"{type(e).__name__}: {e}"
-            stop.wait(62 - time.time() % 60)             # 2 seconds after the next full minute
-
     def status(self) -> str:
         head = f"<b>💥 Crash calls</b> {'▶️ on' if self.on else '⏸ off'}\n"
         with self.lock:
@@ -431,31 +476,6 @@ class CrashCalls:
                                                + (" (only watched)" if x["watch"] else ""))
                       for x in self.past[-5:]]
         return "\n".join(lines) + "\n\n" + ABOUT
-
-    def command(self, arg: str) -> str:
-        a = arg.strip().lower().split()
-        if a and a[0] in ("on", "off"):
-            with self.lock:
-                if a[0] == "on" and not self.on:
-                    self.minute = 0                      # don't look back at the time it was off
-                self.on = a[0] == "on"
-                self.save()
-        elif a and a[0] == "reset":
-            try:
-                money = float(a[1].replace("$", "").replace(",", "")) if len(a) > 1 else START_USD
-            except ValueError:
-                money = 0
-            if not 50 <= money <= 1e7:
-                return "Usage: /crash reset 1000 (a new practice account with 1,000 dollars)"
-            with self.lock:
-                minute, last = self.minute, self.last
-                self.new_account(money)
-                self.minute, self.last = minute, last
-                self.save()
-            return f"🔄 New practice account with ${money:,.0f}."
-        elif a:
-            return "Use /crash, /crash on, /crash off or /crash reset 1000"
-        return self.status()
 
 
 ABOUT = ("<b>How it works</b>: once a minute I look at Bitcoin, ETH and SOL. When all three crash together within 1 to "
