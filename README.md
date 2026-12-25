@@ -85,7 +85,11 @@ Also tried and dropped:
 - betting on falling prices of newly listed coins (nothing on average: 1 in 5 doubled first, and the whole bet was
   gone). But worth knowing: 2 out of 3 new coins are lower 30 days later, the middle one by about 25%. So don't buy
   coins that were just listed
-- futures that pay you because so many bet on a fall (2,673 trades: 40% won, the account lost 60% a year)
+- futures that pay you because so many bet on a fall (2,673 trades: 40% won, the account lost 60% a year), and betting
+  against the coins that most people bet on (2,378 trades: -0.8% each)
+- earning the fees of futures traders without a bet on the price: own a coin and sell as many futures of it. +18% a year
+  on paper, but more than 1 in 3 pairs had to be closed early, because the coin shot up. That leaves about 5% a year, and
+  nothing without the two best pairs
 - every week the 5 strongest of the 30 biggest coins (no better than chance, worst drop -87%)
 - well-known signals for Bitcoin and other big coins. Most of them worked once and then stopped:
   - the turn of the month (+3.4% a month until 2019, nothing since), and the day before the Fed's decisions (nothing
@@ -101,6 +105,8 @@ Also tried and dropped:
 - things that are cheaper than what's behind them: coins of projects with more cash than the coin is worth (only in
   pools too small for more than $100), staked SOL (the gap is gone within minutes), dollar coins below a dollar (about
   +1%, and some never came back)
+- coins that are cheaper on Solana than on an exchange (it was the exchange's price that came back, so nothing to earn),
+  and coins somebody paid DexScreener to promote (70 paid profiles: -8% after 15 minutes, -34% after an hour)
 - stock tokens that fell over the weekend (27 trades on 10 weekends: 70% won, but too few to tell it from luck)
 - coins that pay the most to their holders, compared with what they cost (90 coins, one year: no better than the rest)
 - dips in stock indexes (Nasdaq-100 since 1986: about +2% a year)
