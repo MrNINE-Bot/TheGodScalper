@@ -143,7 +143,7 @@ class QuickCrashes(Caller):
         price, usual moves below the middle price of that hour) at the end of this minute. Prices are logs."""
         p = self.close[c]
         hour = [p.get(k) for k in range(m - RULE.back, m)]
-        if m not in p or None in hour:
+        if m not in p or None in hour or not self.opens[c]:
             return None
         high, usual = max(hour), self.usual(c, m // 60)
         since = hour[::-1].index(high) + 1

@@ -27,8 +27,8 @@ margin of error. The replays leave out RugCheck, which would have skipped some o
 shows the same results next to each choice.
 
 **What did hold up, over years of data:** four ideas with bigger coins. All run in the
-[dip caller](#-dip-caller-separate-alert-only-bot), with practice money. The first one also has a program that buys and
-sells by itself, the [crash trader](#-crash-trader-buys-and-sells-quick-crashes-by-itself):
+[dip caller](#-dip-caller-separate-alert-only-bot), with practice money. The
+[crash trader](#-crash-trader-buys-and-sells-by-itself) buys and sells by itself: only the first one, or all four together.
 - ⚡ [Quick crashes](#-quick-crashes): when a big coin crashes within an hour while Bitcoin falls, too, buy it within
   minutes and sell it 90 minutes later. After costs about +5% per call, 8 out of 10 won, on about 12 days a year. The
   only idea here that also earned in falling markets (+4%), though not in every one of them.
@@ -577,7 +577,8 @@ Commands: `/gooddip`, `/gooddip off`, `/gooddip on`, `/gooddip reset 500` (start
 Without Telegram: `python -m memebot.gooddip`. The account is saved in `good_dips.json`.
 
 ## 🧩 The plan: all four together
-What these results suggest (with practice money first):
+What these results suggest (with practice money first). The [crash trader](#-crash-trader-buys-and-sells-by-itself) can
+follow it all by itself:
 - **Half of the money** follows the simple [trend account](#-trend-accounts-practice-money): BTC, ETH and SOL, looked at
   once a day.
 - **The other half** waits in dollars (USDC) for [quick crashes](#-quick-crashes), [crash calls](#-crash-calls) and
@@ -672,7 +673,7 @@ numbers: first, second and third purchase, bought at the moment of the call):
   it did worst, and added the second step last. The rule is frozen in `memebot/quick.py` since December 24, 2026. Only
   calls after that day count as proof.
 
-**Too fast for you?** The [crash trader](#-crash-trader-buys-and-sells-quick-crashes-by-itself) does it by itself.
+**Too fast for you?** The [crash trader](#-crash-trader-buys-and-sells-by-itself) does it by itself.
 
 The practice account ($1,000) pays real prices: Jupiter's offer for the same swap at that moment. When a
 [crash call](#-crash-calls) is open after the 90 minutes, it tells you to keep the coin and sell it with that call. That
@@ -680,10 +681,21 @@ made about 1% more in tests.
 Commands: `/quick`, `/quick off`, `/quick on`, `/quick reset 500` (start again with 500 dollars).
 Without Telegram: `python -m memebot.quick`. The account is saved in `quick_calls.json`.
 
-## 🤖 Crash trader (buys and sells quick crashes by itself)
-A separate program with its own Telegram bot. It follows the rule of the [quick crashes](#-quick-crashes) and does what a
-person can't: it buys within seconds, at any hour of the day. **It starts with practice money** ($1,000, at the prices
-Jupiter offers at that moment) and uses real money only after you switch it on.
+## 🤖 Crash trader (buys and sells by itself)
+A separate program with its own Telegram bot. It follows [the plan](#-the-plan-all-four-together) and does what a person
+can't: it buys within seconds, at any hour of the day. **It starts with practice money** ($1,000, at the prices Jupiter
+offers at that moment) and uses real money only after you switch it on.
+
+| Its four parts | What it buys | When it sells | With how much |
+|---|---|---|---|
+| ⚡ [Quick crashes](#-quick-crashes) | the coin that crashed, within seconds | after 90 minutes | a quarter of the free money, up to four times |
+| 💥 [Crash calls](#-crash-calls) | SOL, half at once and half 10 minutes later | 4 hours after the call | up to half |
+| 🟢 [Good dips](#-good-dips-calls-for-bigger-coins) | SOL, if it's one of the strongly rising coins | after 3 days | a quarter, or half at a strong call |
+| 📈 [Trend](#-trend-accounts-practice-money) | Bitcoin, ETH and SOL while they rise | when they stop rising, it looks once a day | up to half |
+
+No dollar is used twice, and quick crashes come first. **The last three buy only while Bitcoin is above its average price
+of the last 200 days.** At the end of December 2026 it's about 27% below, so for now they wait in dollars. `/plan` switches
+between all four parts and only the quick crashes.
 
 **Start it**
 1. In Telegram, make a third bot with @BotFather (`/newbot`) and copy its token.
@@ -705,7 +717,10 @@ the PC was off, and the account. If that message stops coming, the program isn't
    Google or Apple can't show a key: make a new one with a recovery phrase for this.
    **Whoever has this key has the money.** Never paste it into a chat or upload the file anywhere.
 4. Send `/test`. It swaps $2 into SOL and back, for a few cents. If that works, all of it works.
-5. Send `/live 100` to let it use at most $100 (from $20), $25 for each purchase. It asks once more before it starts.
+5. Send `/live 100` to let it use at most $100. Then it asks what it may do with it: only quick crashes (from $20), or the
+   whole plan (from $50).
+
+**You already use real money with an older version?** Then nothing changes until you send `/plan on`.
 
 To get your money back, send `/off`, wait until it holds nothing (`/status`), and move it in Phantom. The trader itself
 has no command that sends money anywhere.
@@ -713,6 +728,7 @@ has no command that sends money anywhere.
 | Command | |
 |---|---|
 | `/status` | how close a crash is, what it holds, the results |
+| `/plan` | what the four parts do, and a button for all of them or only quick crashes |
 | `/live 100` | real money, at most $100 |
 | `/practice` | back to practice money |
 | `/test` | swap $2 of real money into SOL and back |
@@ -720,13 +736,25 @@ has no command that sends money anywhere.
 | `/sell` | sell everything now |
 | `/reset 1000` | a new practice account |
 
-**What the tests say** (minute prices since August 2019, 0.3% costs for each call, purchases at most 1% above the price of
-the call, half a minute after it): 265 calls on 98 days, **+4.4% per call, 82% won, worst -13%**. In rising markets
-+4.7%, in falling ones +3.9%.
+**What the tests say** (minute prices since September 2021, 0.15% costs for each swap, half a minute late, purchases at
+most 1% above the price of the call):
 
-| | A year | Worst drop | 2019 (from August) | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| The whole account | +33% | -12% | -7% | +74% | +58% | +29% | +34% | +48% | -1% | +24% |
+| | A year | Worst drop | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|
+| 🧩 **The whole plan** | **+51%** | -16% | +29% | +126% | +101% | +11% | +37% |
+| ⚡ Only quick crashes | +28% | -11% | +29% | +34% | +48% | -1% | +24% |
+
+Then I let the finished program itself run through these five years, minute by minute. It made about the same: +57% a year.
+- **In the middle of a crash it looks much worse.** On October 10, 2025, the plan was 43% below its best for a few minutes,
+  with only quick crashes 58%. After the sale it was 17% and 11%. Don't sell by hand at such a moment.
+- **Real life costs a little more.** With twice the costs the plan made +46% a year, with a PC that is off for eight
+  hours every night +34% to +40%.
+- **Expect clearly less.** I found these rules by looking at the same years, and 2023 and 2024 made most of it. Since
+  January 2025 the plan made +23% a year, only quick crashes +11%.
+- The plan makes about 220 swaps a year, only quick crashes about 60. In many countries each one counts for your taxes.
+
+**Only quick crashes, over all years** (since August 2019): 265 calls on 98 days, **+4.4% per call, 82% won, worst -13%**,
+in rising markets +4.7%, in falling ones +3.9%. The account made +33% a year: 2019 (from August) -7%, 2020 +74%, 2021 +58%.
 
 **Do Solana's prices follow?** Those are an exchange's prices, and the trader buys on Solana. So I replayed the calls of
 the last 180 days with the real past prices of Solana's pools: 16 calls on five days, 14 of them with known prices. Bought
@@ -737,9 +765,9 @@ worst +1.1%. The same calls at the exchange's prices made +3.6%. It's a good sig
 price was on average the same, after a minute 0.3% lower. But don't be faster than the call: buying before its minute is over
 made only +2.0% instead of +3.6%, because the fall usually goes on.
 
-Expect less than that. All warnings of the [quick crashes](#-quick-crashes) count here, too: months can pass without a
-call, a year can bring nothing, and if a coin collapses for good, a third of the money or more can be gone at once. Only
-use money you can lose.
+All warnings of the [quick crashes](#-quick-crashes) count here, too: months can pass without a call, a year can bring
+nothing, and if a coin collapses for good, a third of the money or more can be gone at once. The whole plan also holds
+Bitcoin, ETH and SOL for days or weeks. Only use money you can lose.
 
 **How it takes care of real money**
 - **It can't lose track of a swap.** Before a swap is sent, its name on the blockchain is saved. After a power cut or
@@ -748,15 +776,18 @@ use money you can lose.
 - **It pays no silly prices.** It buys at most 1% above the price of the call, and not at all if the coin is over 10%
   cheaper on Solana than on the exchange (then something is wrong with it there). It doesn't sell more than 3% below the
   exchange price (10% after five minutes), and tells you if that takes long.
-- **Safety stop:** when a quarter of your limit is lost since the best moment, it stops buying and tells you. In the
-  tests it was never more than 14%.
+- **Safety stop:** when a quarter of your limit is lost since the best moment, it stops buying and tells you. It doesn't
+  judge in the middle of a crash, only when those coins are sold. In the tests it was never more than 17%.
 - **If the PC was off when a sale was due,** it sells as soon as it's back. In the tests that made no difference on
   average, but the worst results got worse: -13% on time, -23% six hours late, -41% a day late.
 - It always keeps 0.02 SOL for the network fees, if needed from the SOL it bought.
+- **Bitcoin on Solana is cbBTC**, Coinbase's token of it, with a big pool (0.2% there and back). If Coinbase or one of the
+  bridges behind the other coins had serious trouble, such a token could lose its value.
 
 **Good to know:** I could only test the swaps in simulations, not with real money. So do `/test` first, and start small.
 The dip caller announces the same crashes: if you buy those by hand, too, you have the risk twice. [Get a new
-version](#get-a-new-version) while the trader holds nothing: it can't sell while its window is closed.
+version](#get-a-new-version) while no quick crash or crash call is open (`/status`): it can't sell while its window is
+closed. Coins of the trend part don't mind a few minutes.
 
 ## 💥 Crash calls
 **When Bitcoin, ETH and SOL crash together within a few hours, many traders are forced to sell at any price. In a rising
@@ -1033,7 +1064,7 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `quick.py`, `crash.py`, `gooddip.py` | quick crashes, crash calls and good-dip calls (practice money) |
 | `sales.py` | token-sale calls (practice money) |
 | `trend.py` | trend accounts (practice money) |
-| `trader.py`, `jupiter.py` | the crash trader, and its swaps (practice or real money) |
+| `trader.py`, `parts.py`, `jupiter.py` | the crash trader, its four parts, and its swaps (practice or real money) |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
 | `telegram.py` | alerts + remote commands |
 | `bot.py` | main loop |

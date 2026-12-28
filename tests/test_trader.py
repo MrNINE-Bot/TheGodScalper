@@ -11,13 +11,14 @@ import pytest
 
 from memebot import trader as T
 from memebot.jupiter import Jupiter, SwapError, Wallet
+from memebot.parts import WALLET
 from memebot.quick import COINS, RULE
 from memebot.solkeys import Keypair, b58encode
 from memebot.telegram import split_message
 from tests.test_quick import SEEN, Prices, price
 
 SOL = COINS["SOL"][0]
-COIN = {mint: c for c, (mint, _) in COINS.items()} | {T.USDC: "USDC"}
+COIN = {mint: c for c, (mint, _) in WALLET.items()} | {T.USDC: "USDC"}
 
 
 class PowerCut(BaseException):
@@ -41,7 +42,7 @@ class Chain:
             raise SwapError("Jupiter doesn't answer (ConnectTimeout)")
         c = COIN[give] if get == T.USDC else COIN[get]
         px = self.api.at(c, int(self.api.now // 60) - 1) * (1 + self.dearer.get(c, 0.0))
-        unit = 10 ** COINS[c][1]
+        unit = 10 ** WALLET[c][1]
         out = int((amount / 1e6 / px * unit if give == T.USDC else amount / unit * px * 1e6) * (1 - self.cost))
         q = dict(inAmount=str(amount), outAmount=str(out))
         if wallet:
@@ -137,16 +138,19 @@ class Chain:
 
 
 class World:
-    """The crash of 2026-02-06: SOL is called at minute 0, 1 and 6, and DOGE at minute 1."""
+    """The crash of 2026-02-06: SOL is called at minute 0, 1 and 6, and DOGE at minute 1. Only with the quick crashes;
+    all four parts of the plan together are tested in test_parts.py."""
 
     def __init__(self, path, live=False, limit=1000.0, **chain):
         self.api, self.sent, self.path = Prices(), [], str(path)
         self.chain = Chain(self.api, **chain)
         self.api.now = SEEN - 15 * 60 + 2
         self.bot = self.start()
+        self.say("plan", "off")
         if live:
             self.say("live", f"{limit:g} yes")
             assert self.bot.live
+        assert not self.bot.whole
         self.go(-14)
         self.sent.clear()
 
@@ -376,10 +380,13 @@ def test_switching_to_real_money(world):
     w.chain.have |= {SOL: 50_000_000, T.USDC: 5_000_000}
     assert "at least $20" in say("live", "100 yes") and not w.bot.live
     w.chain.have[T.USDC] = 300_000_000
-    text, ((button,),) = w.bot.commands()["live"]("$100")
+    text, ((only,), (whole,)) = w.bot.commands()["live"]("$100")
     assert "at most <b>$100</b>" in text and "$25.00 at a time" in text and "TraderWallet" in text and not w.bot.live
-    assert button[1] == "/live 100 yes"
-    assert "REAL MONEY is on" in say("live", "100 yes") and w.bot.live
+    assert (only[1], whole[1]) == ("/live 100 yes", "/live 100 plan") and "expect clearly less" in text
+    text, buttons = w.bot.commands()["live"]("$30")      # too little for the whole plan
+    assert [q[0][1] for q in buttons] == ["/live 30 yes"]
+    assert "at least $50" in say("live", "30 plan") and not w.bot.live
+    assert "REAL MONEY is on" in say("live", "100 yes") and w.bot.live and not w.bot.whole
     assert w.start().live and w.start().limit == 100     # also after a restart
     assert "Practice money again" in say("practice") and not w.start().live
 
@@ -391,6 +398,7 @@ def test_a_lot_stays_what_it_was(world):
     w.go(10)                                             # DOGE is called with real money, SOL was practice money
     assert w.bot.lots["SOL"]["parts"] == 3 and {o["coin"] for o in w.chain.orders} == {"DOGE"}
     assert "still sell DOGE (real money)" in w.say("practice")
+    w.say("plan", "off")
     w.go(95)
     assert len(w.chain.done("sell", "DOGE")) == 1 and [p["live"] for p in w.bot.past] == [False, True]
 

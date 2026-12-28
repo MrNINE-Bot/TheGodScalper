@@ -106,6 +106,7 @@ class Caller:
         self.lock = threading.RLock()
         self.close: dict = {c: {} for c in coins}        # log of the closing price of each minute
         self.opens: dict = {c: {} for c in coins}        # log of the opening price of each hour
+        self.usuals: dict = {c: {} for c in coins}       # {hour: its usual hourly move at that time}
         self.now: dict = {}                              # newest prices
         self.days: tuple = (0, [])                       # Bitcoin's daily opening prices (logs), and their day
         self.problem = ""
@@ -150,10 +151,23 @@ class Caller:
                     p[h] = math.log(o)
             if len(p) < self.rule.usual:
                 raise ConnectionError(f"KuCoin: prices of {c} are missing")
-            self.opens[c] = p
+            self.opens[c], self.usuals[c] = p, {}
 
     def usual(self, c: str, hour: int) -> float:
-        return usual_move([self.opens[c][h] for h in range(hour - self.rule.usual, hour + 1) if h in self.opens[c]])
+        p, known = self.opens[c], self.usuals[c]
+        if hour not in known:
+            known[hour] = usual_move([p[h] for h in range(hour - self.rule.usual, hour + 1) if h in p])
+        return known[hour]
+
+    def score(self, minute: int) -> tuple[float, dict]:
+        """How hard BTC, ETH and SOL crash together: (average score, {coin: (its score, minutes of its worst fall,
+        that fall)}) at the end of this minute."""
+        out = {}
+        for c in RULE.coins:
+            p, usual = self.close[c], self.usual(c, minute // 60)
+            out[c] = max(((p[minute - w] - p[minute]) / (usual * math.sqrt(w / 60)) / k, w,
+                          math.exp(p[minute] - p[minute - w]) - 1) for w, k in RULE.falls if minute - w in p)
+        return sum(min(RULE.most, x[0]) for x in out.values()) / len(out), out
 
     def market(self, now: float) -> float:
         """How far Bitcoin is above its average price of the last 200 days, below zero = a falling market."""
@@ -241,15 +255,6 @@ class CrashCalls(Caller):
         self.on, self.minute, self.last, self.usd0, self.cash, self.lot, self.past = (
             bool(x["on"]), int(x["minute"]), float(x["last"]), float(x["usd0"]),
             {way: float(x["cash"][way]) for way in WAYS}, dict(x["lot"]) if x["lot"] else None, list(x["past"]))
-
-    def score(self, minute: int) -> tuple[float, dict]:
-        """(average score, {coin: (its score, minutes of its worst fall, that fall)}) at the end of this minute."""
-        out = {}
-        for c in RULE.coins:
-            p, usual = self.close[c], self.usual(c, minute // 60)
-            out[c] = max(((p[minute - w] - p[minute]) / (usual * math.sqrt(w / 60)) / k, w,
-                          math.exp(p[minute] - p[minute - w]) - 1) for w, k in RULE.falls if minute - w in p)
-        return sum(min(RULE.most, x[0]) for x in out.values()) / len(out), out
 
     def check(self, now: float | None = None) -> bool:
         """The check of the last full minute, and of the ones before if the bot was off. False: already done."""
