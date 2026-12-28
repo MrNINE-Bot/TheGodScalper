@@ -82,6 +82,14 @@ Also tried and dropped:
 - the good-dip rule on 4 to 8 hours instead of a day, for more calls (the bounce is too small for the costs)
 - quick crashes that are big in percent, but not unusual for that coin (+5% to +6% on average, but in one of the two
   hardest tests the account got worse), and selling later than after 90 minutes (no gain in the whole plan)
+- in a crash, moving money from one coin to another that fell further (too rarely possible to matter), quick crashes with
+  more of Solana's coins (nothing gained since 2025), or also using the coins of the trend part for them (+5% a year,
+  but the worst drop grew from 14% to 18%)
+- grid bots on BTC, ETH and SOL, which buy a little every 1% lower and sell a little every 1% higher (since 2019, SOL
+  since 2021: -5% to +2% a year after costs of only 0.05% per swap, but just holding half coins, half dollars made +15%
+  to +25%). With steps of 0.5% they lost 13% to 39% a year
+- "DCA bots", which buy more and more while the price falls and sell everything 1% above their average price. Every round
+  they finish is a win, but in 2022 they lost 61% to 94%, because they hold on all the way down
 - trading by the time of day, breakouts, and following trends every few hours (good for years, gone in 2025 and 2026)
 - betting on falling prices of BTC, ETH and SOL (+0.5% a year, worst drop -60%)
 - betting on falling prices of newly listed coins (nothing on average: 1 in 5 doubled first, and the whole bet was
@@ -102,6 +110,9 @@ Also tried and dropped:
   - miners switching off their machines (52% won, worse than buying on any other day)
   - higher prices in the USA or in Korea than elsewhere (no better than chance)
   - more money from the central bank, or more dollar coins (since 2021 worse than the 200-day average, or no better)
+  - good and bad days of the US stock market (Bitcoin's next day was the same after both). After the first day with
+    Wall Street's fear index VIX at 30 or more, Bitcoin rose 2.9% on average (21 times), but at 25, 27 or 40 there was
+    nothing like it, so it was probably luck
 - big coins that jump up within an hour, the mirror image of a quick crash (268 jumps: 0% after 90 minutes). Worth
   knowing: half an hour later they were cheaper in 2 of 3 cases, so don't run after a jump
 - things that are cheaper than what's behind them: coins of projects with more cash than the coin is worth (only in
@@ -779,6 +790,12 @@ year), only quick crashes a little less (+29%).
   hours every night +37% to +50%.
 - **Expect clearly less.** I found these rules by looking at the same years, and 2023 and 2024 made most of it. Since
   January 2025 the finished program made +24% a year with the whole plan and +8% with only quick crashes.
+- **What one year can look like.** I put together 20,000 years from random months of the test. With the whole plan, 1 year
+  in 50 lost money, and half of them made between +33% and +89%. If only half of the gain holds up in real life, a
+  normal year makes +25%, and 1 in 6 loses. If nothing of it holds up, every second year loses, and 1 in 10 loses 27% or
+  more.
+- **It doesn't hang on one lucky number.** With an average of 150 or 250 days instead of 200 the plan made nearly the
+  same (+58% and +57% a year), without any such condition +49%, with a worst drop of 22%.
 - The plan makes about 230 swaps a year, only quick crashes about 65. In many countries each one counts for your taxes.
 
 **Only quick crashes, over all years** (since August 2019): 186 calls on 83 days, **+3.9% per call, 76% won, worst -15%**,
