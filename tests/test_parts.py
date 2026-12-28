@@ -16,6 +16,7 @@ from tests.test_trader import SOL, Chain, PowerCut
 
 START = 20_900 * DAY + 12 * HOUR + 2.0       # noon. All minutes of the tests are counted from here
 OTHERS = {f"UP{k}": 0.015 for k in range(12)}
+REST = ("DOGE", "ZEC", "NEAR", "SUI", "PEPE", "HYPE")        # they fall a little with it: it's no collapse of one coin
 
 
 class Market:
@@ -234,7 +235,8 @@ def test_a_crash_call(world):
 
 def test_quick_crashes_are_kept_while_a_crash_call_is_open(world):
     w = world().go(20)
-    w.api.fall(["BTC", "ETH", "SOL"], 30, 1, -0.12)
+    w.api.fall(["BTC", "ETH", "SOL"], 30, 1, -0.102)
+    w.api.fall(REST, 30, 1, -0.026)
     w.go(80)
     quick = w.lots("quick")
     assert set(quick) == {"ETH", "SOL"} and w.bot.big["due"] and w.bot.cash < 1       # they used all of the money
@@ -254,12 +256,14 @@ def test_quick_crashes_are_kept_while_a_crash_call_is_open(world):
 def test_a_practice_crash_call_doesnt_hold_back_real_coins(world):
     w = world(live=True).go(20)
     w.api.fall(["BTC", "DOGE"], 30, 1, -0.06)
+    w.api.fall(REST[1:], 30, 1, -0.02)
     w.go(40)
     doge = w.lots("quick")["DOGE"]
     assert doge["live"] and doge["tokens"] and not w.bot.big["due"]
     due = doge["due"]
     w.say("practice", "yes")
-    w.api.fall(["BTC", "ETH", "SOL"], 60, 1, -0.08)      # now a crash call for the practice account
+    w.api.fall(["BTC", "ETH", "SOL"], 60, 1, -0.07)      # now a crash call for the practice account
+    w.api.fall(REST, 60, 1, -0.01)
     w.go((due - START) / 60 - 1)
     assert w.bot.big["due"] > due + 1800 and "DOGE" in w.lots("quick")
     w.go((due - START) / 60 + 1)
@@ -410,7 +414,8 @@ def test_a_sale_without_a_clear_answer_isnt_repeated(world):
 @pytest.mark.parametrize("limit, dollars", [(60, 1000), (1000, 200), (300, 5000)])
 def test_the_limit_holds_for_all_parts_together(world, limit, dollars):
     w = dip(world(live=True, limit=limit, dollars=dollars), minute=300)
-    w.api.fall(["BTC", "ETH", "SOL"], 100, 3, -0.12)
+    w.api.fall(["BTC", "ETH", "SOL"], 100, 3, -0.07)
+    w.api.fall(REST, 100, 3, -0.02)
     most = 0.0
     for minute in range(20, 1000, 20):
         w.go(minute, every=1 if 100 < minute < 160 else 5)

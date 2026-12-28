@@ -453,7 +453,7 @@ class Trader(Plan):
         s, end, more = x["steps"], x["t"] + RULE.more * 60, ""
         if s < len(RULE.steps) and self.used() < RULE.parts and self.used(k) < RULE.most:
             more = (f" If it falls below {usd(math.exp(x['high'] - RULE.steps[s] * x['usual']))} until "
-                    f"{clock(end)}, I buy more.")
+                    f"{clock(end)}, I buy more, but not if it falls alone.")
         first = x["parts"] == n
         return (f"{'⚡' if first else '⚡⚡'} <b>{'Bought' if first else 'It fell further: bought more'} {c} {what}, "
                 f"{1 - price / math.exp(x['high']):.1%} below its high of the last hour.{more}\n"
@@ -932,13 +932,14 @@ RISK = ("In tests since 2019 it made about +3% to +4% per call after costs, and 
         "$30 a year. But calls come on only about 13 days a year, and 2019 and 2025 lost a little. In the worst crash "
         "so far, on October 10, 2025, it was 53% below its best for a few minutes, and 10% after the sale. If a coin "
         "collapses, half of the money or more can be gone. Only use money you can lose.")
-RISKS = ("In tests since September 2021, $100 made about $58 a year with it and $29 with only quick crashes; since "
+RISKS = ("In tests since September 2021, $100 made about $60 a year with it and $29 with only quick crashes; since "
          "January 2025, $24 and $8. But at its worst it was 14% below its best, and 37% for a few minutes on October "
          "10, 2025. It holds coins for days or weeks, so a sudden collapse can cost much more. I found these rules by "
          "looking at the same years, so expect clearly less. Only use money you can lose.")
 PLAN = ("🧩 <b>The plan: four parts, one account</b>\n"
         "⚡ <b>Quick crashes</b>: a big coin crashes within an hour, and Bitcoin falls with it. I buy with an eighth, a "
-        "quarter or half of the free money: the deeper the fall, the more. 90 minutes later I sell.\n"
+        "quarter or half of the free money: the deeper the fall, the more. 90 minutes later I sell. Hands off a coin "
+        "that falls 4 times as far as the others: that can be a collapse.\n"
         "💥 <b>Crash calls</b>: Bitcoin, ETH and SOL crash together. I buy SOL in two halves and sell 4 hours later. "
         "Quick crashes that are open then are kept until that sale.\n"
         "🟢 <b>Good dips</b>: many strongly rising coins fall at once, and SOL is one of the strong ones. I buy SOL and "
@@ -950,7 +951,8 @@ PLAN = ("🧩 <b>The plan: four parts, one account</b>\n"
 NEWS = ("🆕 <b>The crash trader can do more now.</b> Next to the quick crashes it has three new parts, the same ones as "
         "in the dip caller: crash calls, good dips and the trend part.\n"
         "And quick crashes have new sizes: the deeper the fall, the more I buy. After a fall of less than 10% it's an "
-        "eighth of the free money, up to 15% a quarter, from there on half. Before, it was always a quarter.\n")
+        "eighth of the free money, up to 15% a quarter, from there on half. Before, it was always a quarter. I leave a "
+        "coin alone that falls 4 times as far as the others.\n")
 LIVE = ("🔴 <b>Real money: how to switch it on</b>\n"
         "1. In Phantom, make a new account just for this. Send it dollars (USDC on Solana) and about 0.05 SOL for the "
         "fees.\n"

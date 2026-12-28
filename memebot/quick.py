@@ -7,8 +7,9 @@ the next hour or two (README, "Quick crashes"). Once a minute, on KuCoin's free 
 1. How far is the price below its highest price of the last 60 minutes, measured in the usual hourly move of that
    coin in the last 30 days? 10 usual moves or more = a quick crash. It must also be 3 usual moves below the
    middle price of that hour, so that one wrong price before a normal one is no crash.
-2. Bitcoin must be falling with it: 3 of its own usual moves or more below its high of that hour. A coin that
-   crashes alone often has a reason (a hack, a big owner who sells everything), and didn't come back in tests.
+2. Bitcoin must be falling with it: 3 of its own usual moves or more below its high of that hour. And the coin must
+   not have fallen 4 times as far as the other coins. One that crashes alone often has a reason (a hack, a big owner
+   who sells everything) and may never come back: one lost 71% within an hour in June 2022, another 60% in November.
 3. Buy, and buy more if the price is 14 and then 18 usual moves below that high within the next 60 minutes. The bigger
    the fall since that high, the more came back in tests, so the more money: an eighth of it after a fall of less
    than 10%, a quarter up to 15%, half from there on, and at most three quarters in one coin.
@@ -58,11 +59,12 @@ COINS = {
 
 @dataclass(frozen=True)
 class Rule:
-    """Frozen on 2026-12-24, the sizes on 2026-12-28. Only calls after that day count as proof."""
+    """Frozen on 2026-12-24, the sizes and `alone` on 2026-12-28. Only calls after that day count as proof."""
     steps: tuple = (10.0, 14.0, 18.0)   # usual hourly moves below the high: buy at each of them
     back: int = 60                  # minutes in which that high was
     middle: float = 3.0             # so many usual moves below the middle price of that hour, too
     bitcoin: float = 3.0            # so many of its own usual moves Bitcoin must be below its high of that hour
+    alone: float = 4.0              # hands off a coin that fell so many times as far (in %) as the middle one
     usual: int = 720                # hours for the usual hourly move
     hold: int = 90                  # minutes from the first call to the sale
     more: int = 60                  # minutes from the first call in which it buys more
@@ -157,6 +159,12 @@ class QuickCrashes(Caller):
         since = hour[::-1].index(high) + 1
         return (high - p[m]) / usual, high, usual, since, (statistics.median(hour) - p[m]) / usual
 
+    def alone(self, c: str, m: int, high: float) -> bool:
+        """Did this coin fall 4 times as far below its high as the others? Then it may have a reason of its own."""
+        others = [1 - math.exp(self.close[o][m] - q[1]) for o in self.coins if o != c and (q := self.depth(o, m))]
+        return (len(others) > 1 and
+                1 - math.exp(self.close[c][m] - high) >= RULE.alone * max(0.01, statistics.median(others)))
+
     def used(self, only: str = "") -> int:
         """Eighths of the money in the open calls, or in that of one coin."""
         return sum(len(x["px"]) for c, x in self.lots.items() if only in ("", c))
@@ -178,12 +186,13 @@ class QuickCrashes(Caller):
                         continue
                     if x := self.lots.get(c):
                         deep = (x["high"] - self.close[c][m]) / x["usual"]
-                        if (n := sum(deep >= s for s in RULE.steps)) > x["steps"] and t <= x["t"] + RULE.more * 60:
+                        if ((n := sum(deep >= s for s in RULE.steps)) > x["steps"] and t <= x["t"] + RULE.more * 60
+                                and not self.alone(c, m, x["high"])):
                             seen.append((c, n - x["steps"], deep, x["high"], x["usual"], 0))
                             x["steps"] = n
                     elif t >= self.last.get(c, 0) + (RULE.hold + 1) * 60 and (q := self.depth(c, m)):
                         deep, high, usual, since, middle = q
-                        if deep >= RULE.steps[0] and middle >= RULE.middle:
+                        if deep >= RULE.steps[0] and middle >= RULE.middle and not self.alone(c, m, high):
                             seen.append((c, sum(deep >= s for s in RULE.steps), deep, high, usual, since))
                             self.last[c] = t
                 # the biggest falls first, in case the money isn't enough for all of them
@@ -372,9 +381,9 @@ def names(coins) -> str:
 
 EIGHTHS = {1: "an eighth", 2: "a quarter", 3: "three eighths", 4: "half", 5: "five eighths", 6: "three quarters"}
 # By eighths of the money. Bought 1 to 10 minutes after the call, never above the limit, 0.2% cost, August 2019 to
-# December 2026, 231 purchases
-TESTED = {1: "less than 10%: +0.6% on average, 66 of 100 won", 2: "10% to 15%: +2.5% on average, 72 of 100 won",
-          4: "15% or more: +10.7% on average, 90 of 100 won"}
+# December 2026, 225 purchases
+TESTED = {1: "less than 10%: +0.6% on average, 65 of 100 won", 2: "10% to 15%: +2.8% on average, 74 of 100 won",
+          4: "15% or more: +10.9% on average, 89 of 100 won"}
 
 
 def tested(lots) -> str:
@@ -385,7 +394,8 @@ def tested(lots) -> str:
 
 ABOUT = ("<b>How it works</b>: once a minute I look at " + names(COINS) + ". When one of them crashes within an hour "
          "while Bitcoin falls, too, I call to buy it, and 90 minutes later to sell it. That also worked in falling "
-         "markets. A coin that crashes alone often doesn't come back.\n"
+         "markets. If it falls 4 times as far as the other coins, I leave it alone: then it often has a reason of its "
+         "own and doesn't come back.\n"
          "The bigger the fall, the more came back. So the call says how much of your money to use: an eighth after a "
          "fall of less than 10%, a quarter up to 15%, half after a bigger one.\n"
          "Swap on jup.ag in Manual mode (no fee). The swap button inside the Phantom app takes 0.85% each time. "

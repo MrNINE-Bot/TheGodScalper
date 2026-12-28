@@ -595,10 +595,10 @@ follow it all by itself:
 
 | In tests, after costs | A year | Worst drop | 2019 (half) | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **The plan**, crash calls with SOL | **+64%** | **-14%** | -10% | +109% | +187% | +15% | +107% | +112% | +26% | +19% |
-| The plan, crash calls with the 3 coins that fell hardest | +71% | -14% | -11% | +120% | +188% | +15% | +117% | +125% | +45% | +20% |
+| **The plan**, crash calls with SOL | **+64%** | **-14%** | -10% | +109% | +180% | +18% | +107% | +112% | +26% | +19% |
+| The plan, crash calls with the 3 coins that fell hardest | +71% | -14% | -11% | +120% | +182% | +18% | +117% | +125% | +45% | +20% |
 | The plan without quick crashes | +53% | -15% | -10% | +72% | +192% | 0% | +98% | +92% | +27% | +10% |
-| Only the quick crashes | +41% | -12% | -8% | +79% | +83% | +31% | +33% | +85% | +3% | +27% |
+| Only the quick crashes | +42% | -12% | -8% | +79% | +75% | +39% | +33% | +85% | +2% | +28% |
 | Just holding BTC | +22% | -77% | -34% | +305% | +59% | -64% | +156% | +121% | -6% | -45% |
 
 Good dips were bought an hour after the call, crash calls in two halves, quick crashes 1 to 10 minutes after the call, and
@@ -615,8 +615,9 @@ DOGE, ZEC, NEAR, SUI, PEPE and HYPE. All of them swap cheaply on Solana (at most
 
 1. 📉 **Is it a crash?** The coin is 10 times its usual hourly move below its highest price of the last hour. In calm
    times that is about -5%, in wild ones -15% or more. `/quick` shows how close each coin is.
-2. 🌊 **Does Bitcoin fall with it?** By at least 3 of its own usual moves. A coin that crashes alone often has a reason
-   (a hack, a big owner who sells everything), and on average nothing came back.
+2. 🌊 **Does the market fall with it?** Bitcoin by at least 3 of its own usual moves. And if the coin fell 4 times as far
+   as the others (the middle one of them) or more, hands off: a coin that crashes alone often has a reason (a hack, a big
+   owner who sells everything), and on average nothing came back.
 3. 🛒 **Buy it within minutes. The bigger the fall, the more came back, so the more you buy:** an eighth of your money
    after a fall of less than 10%, a quarter after 10% to 15%, half after 15% or more. Pay no more than 1% above the price
    of the call. If it's dearer, wait up to 10 minutes for that price, then leave it.
@@ -638,22 +639,22 @@ Tested on 1-minute prices since August 2019, bought by hand 1 to 10 minutes afte
 |---|---|---|---|---|
 | 2019 (from August) | 5 | 7 | -5.7% (3 calls) | +1.6% (4) |
 | 2020 | 10 | 17 | +6.5% (12) | +11.4% (5) |
-| 2021 | 16 | 24 | +6.7% (24) | none |
-| 2022 | 12 | 29 | none | +2.6% (29) |
+| 2021 | 15 | 23 | +6.6% (23) | none |
+| 2022 | 12 | 28 | none | +3.4% (28) |
 | 2023 | 16 | 44 | +2.7% (41) | +0.1% (3) |
 | 2024 | 11 | 36 | +7.0% (22) | +3.2% (14) |
-| 2025 | 6 | 14 | +0.2% (13) | +1.8% (1) |
-| 2026 | 10 | 19 | +5.4% (4) | +3.8% (15) |
-| **All** | **86** | **190** | **+4.3%, 81% won, worst -14%** | **+3.4%, 72% won, worst -15%** |
+| 2025 | 5 | 13 | -0.1% (12) | +1.8% (1) |
+| 2026 | 9 | 18 | +6.5% (3) | +3.5% (15) |
+| **All** | **83** | **186** | **+4.3%, 80% won, worst -14%** | **+3.7%, 73% won, worst -15%** |
 
-Without the three best days it was still +3.5%. All of that in one account made +41% a year, worst drop -12%. What
+Without the three best days it was still +3.6%. All of that in one account made +42% a year, worst drop -12%. What
 decides is how far the coin fell below its high of the last hour:
 
 | Fall | Purchases | Made on average | Won |
 |---|---|---|---|
-| less than 10% | 99 | +0.6% | 66% |
-| 10% to 15% | 83 | +2.5% | 72% |
-| 15% or more | 49 | **+10.7%** | **90%** |
+| less than 10% | 98 | +0.6% | 65% |
+| 10% to 15% | 80 | +2.8% | 74% |
+| 15% or more | 47 | **+10.9%** | **89%** |
 
 **Why trust it?** I found the rule with SOL and ETH, wrote it down, and then tried it on data it had never seen (these
 numbers: first, second and third purchase, with the same money each, bought at the moment of the call):
@@ -667,9 +668,9 @@ numbers: first, second and third purchase, with the same money each, bought at t
   with four equal quarters: +59% against +49% a year in 2019 to 2021, +31% against +32% in 2022 and 2023, +34% against
   +23% since 2024. At Coinbase, 2016 to July 2019, it was +25% against +24%.
 - **Coins picked without hindsight** (the hardest test, made last): on each day since August 2019 the 30 coins with the
-  most trading *at that time*, without any coin I had used before. 1,137 purchases of 87 coins on 120 days made +6.2% on
-  average after 0.3% costs (+3.7% if every day counts the same), 80% won. Only 2019 (-3.1%) and 2025 (-0.7%) lost. The
-  size of the fall decided there, too: less than 10% made +0.6%, 10% to 15% +3.4%, more +10.4%.
+  most trading *at that time*, without any coin I had used before. 1,112 purchases of 84 coins on 106 days made +6.3% on
+  average after 0.3% costs (+4.5% if every day counts the same), 81% won. Only 2019 (-3.2%) and 2025 (-0.7%) lost. The
+  size of the fall decided there, too: less than 10% made +0.7%, 10% to 15% +3.4%, more +10.6%.
 - **Being late costs little:** 3 minutes late the account still made +38% a year, 5 minutes late +36%.
 
 **What to expect**
@@ -680,12 +681,12 @@ numbers: first, second and third purchase, with the same money each, bought at t
   borrowed money, and no stop-loss: it would sell at the worst moment.
 - **Don't skip the next call after a loss.** Within a week after a call that lost more than 5%, the next call of the same
   coin won 14 of 14 times (15 big coins). The panic was only bigger than the first call thought.
-- **A coin can collapse, and the good numbers above hide that,** because I know today which coins stayed big. In the test
-  without hindsight the account made about the same (+43% a year), but its worst drop was **-61%** instead of -12%: on
-  June 14, 2022, the coin XCN fell 71% within an hour, and after the purchase another 72%, with three quarters of the
-  money in it. That Bitcoin must fall, too, would have kept you out of five of six other collapses I checked, but not
-  out of FTT's on November 8, 2022: two calls would have cost 37% and 29% of the whole account. So use only money you
-  can lose.
+- **A coin can collapse.** On June 14, 2022, the coin XCN fell 71% within an hour, and after the purchase another 72%.
+  That one coin made the worst drop of the test without hindsight -61%. Since December 28 the rule keeps its hands off
+  coins that fall 4 times as far as the others. With that, the same test made **+61% a year instead of +43%, worst drop
+  -17%**, and on the eight coins it cost nothing (+41% a year both times). But I found this rule by looking at two
+  collapses, and the next one can slip through: one purchase of FTT (15% down when the others were 4% down) would still
+  have lost half of its value. So use only money you can lose.
 - **It comes in bunches.** On half of the days there was only one call, on a few about ten. Then the money isn't enough
   for all of them, and one bad hour hits all of it at once. In between, months can pass without any call.
 - **You'll miss some.** In the crashes since August 2026 the pools on Solana stayed close to the exchange (mostly within
@@ -767,21 +768,21 @@ most 1% above the price of the call):
 
 | | A year | Worst drop | 2022 | 2023 | 2024 | 2025 | 2026 |
 |---|---|---|---|---|---|---|---|
-| 🧩 **The whole plan** | **+58%** | -14% | +31% | +124% | +131% | +16% | +40% |
-| ⚡ Only quick crashes | +35% | -11% | +31% | +31% | +82% | +2% | +26% |
+| 🧩 **The whole plan** | **+59%** | -14% | +38% | +124% | +131% | +16% | +41% |
+| ⚡ Only quick crashes | +37% | -11% | +38% | +31% | +82% | +2% | +27% |
 
-Then I let the finished program itself run through these five years, minute by minute. The whole plan made the same (+59% a
+Then I let the finished program itself run through these five years, minute by minute. The whole plan made the same (+60% a
 year), only quick crashes a little less (+29%).
 - **In the middle of a crash it looks much worse.** On October 10, 2025, the plan was 37% below its best for a few minutes,
   with only quick crashes 53%. After the sale it was 13% and 10%. Don't sell by hand at such a moment.
-- **Real life costs a little more.** With twice the costs the plan made +53% a year, with a PC that is off for eight
-  hours every night +36% to +48%.
+- **Real life costs a little more.** With twice the costs the plan made +54% a year, with a PC that is off for eight
+  hours every night +37% to +50%.
 - **Expect clearly less.** I found these rules by looking at the same years, and 2023 and 2024 made most of it. Since
   January 2025 the finished program made +24% a year with the whole plan and +8% with only quick crashes.
 - The plan makes about 230 swaps a year, only quick crashes about 65. In many countries each one counts for your taxes.
 
-**Only quick crashes, over all years** (since August 2019): 189 calls on 86 days, **+3.8% per call, 76% won, worst -15%**,
-in rising markets +4.2%, in falling ones +3.2%. The account made +40% a year: 2019 (from August) -8%, 2020 +76%, 2021 +81%.
+**Only quick crashes, over all years** (since August 2019): 186 calls on 83 days, **+3.9% per call, 76% won, worst -15%**,
+in rising markets +4.2%, in falling ones +3.5%. The account made +40% a year: 2019 (from August) -8%, 2020 +76%, 2021 +73%.
 
 **Do Solana's prices follow?** Those are an exchange's prices, and the trader buys on Solana. So I replayed the calls of
 the last 180 days with the real past prices of Solana's pools: 16 calls on five days, 14 of them with known prices. Bought
