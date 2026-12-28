@@ -105,29 +105,33 @@ def buying(c: str) -> str:
     return f'href="https://jup.ag/swap?sell={Q.USDC}&amp;buy={Q.COINS[c][0]}"'
 
 
-SOL, DOGE = exchange("SOL", [0, 1, 6], 90), exchange("DOGE", [1], 91)
+# eighths of the money: SOL fell 8.1% (one), 10.9% (two) and 16.5% (four, but three were left), DOGE 9.4% and 11.7%
+SOL, DOGE = exchange("SOL", [0, 1, 1, 6, 6, 6], 90), exchange("DOGE", [1, 6], 91)
 
 
 def test_the_real_crash_minute_by_minute(world):
     calls, api, at = world
     heard = {k: t for k in range(-15, 110) if (t := at(k))}
-    # SOL first, a minute later more SOL and Dogecoin, then more SOL: that was all the money
+    # SOL first, a minute later more SOL and Dogecoin, then more of both: that was all the money
     assert list(heard) == [0, 1, 6, 90, 91] and [len(t) for t in heard.values()] == [1, 2, 1, 1, 1]
     text = heard[0][0]
-    assert "QUICK CRASH: buy SOL now" in text and Q.clock(SEEN + 5400) in text and Q.TESTED[True] in text
-    assert f"now {Q.usd(price('SOL', 0))}: <b>a quarter</b> of your dollars" in text and "rising markets" in text
+    assert "QUICK CRASH: buy SOL now" in text and Q.clock(SEEN + 5400) in text and "I call again to buy more" in text
+    assert f"now {Q.usd(price('SOL', 0))}: <b>an eighth</b> of your money" in text
+    assert Q.TESTED[1] in text and Q.TESTED[2] not in text and "leave this one out" in text
     assert f"below <b>{Q.usd(price('SOL', 0) * 1.01)}</b>" in text and buying("SOL") in text
     buy, more = heard[1]
     assert "buy DOGE now" in buy and buying("DOGE") in buy and buying("SOL") not in buy
-    assert "SOL fell further: buy more" in more and Q.DEEPER in more and buying("SOL") in more
-    assert f"now {Q.usd(price('SOL', 1))}: <b>another quarter</b>" in more
-    assert f"now {Q.usd(price('SOL', 6))}: <b>another quarter</b>" in heard[6][0] and "DOGE" not in heard[6][0]
+    assert "SOL fell further: buy more" in more and Q.TESTED[2] in more and buying("SOL") in more
+    assert f"now {Q.usd(price('SOL', 1))}: <b>a quarter</b> of your money" in more
+    assert "SOL and DOGE fell further: buy more" in heard[6][0] and Q.TESTED[2] + "; " + Q.TESTED[4] in heard[6][0]
+    assert f"now {Q.usd(price('SOL', 6))}: <b>three eighths</b> of your money" in heard[6][0]
+    assert f"now {Q.usd(price('DOGE', 6))}: <b>an eighth</b> of your money" in heard[6][0]
     assert {x["coin"]: x["result"] for x in calls.past} == pytest.approx(dict(SOL=SOL, DOGE=DOGE), rel=1e-6)
-    assert [x["parts"] for x in calls.past] == [3, 1] and SOL > 0.08 and DOGE > 0.08 and calls.lots == {}
+    assert [x["parts"] for x in calls.past] == [6, 2] and SOL > 0.11 and DOGE > 0.09 and calls.lots == {}
     text = heard[90][0]
     assert "✅" in text and "90 minutes are over: sell SOL now" in text and f"<b>{SOL:+.1%}</b>" in text
     assert f"jup.ag/swap?sell={Q.COINS['SOL'][0]}&amp;buy={Q.USDC}" in text
-    assert f"SOL bought at {' and '.join(Q.usd(price('SOL', k)) for k in (0, 1, 6))}, now " in text
+    assert f"SOL bought at {Q.names(Q.usd(price('SOL', k)) for k in (0, 1, 6))}, now " in text
     assert "2 of 2 won" in heard[91][0] and "(2 bought)" in heard[91][0]
 
 
@@ -137,24 +141,26 @@ def test_the_practice_money(world):
     for k in range(-15, 10):
         at(k)
     assert {c: x["usd"] for c, x in calls.lots.items()} == pytest.approx(dict(SOL=750, DOGE=250))
-    assert calls.cash == pytest.approx(0) and calls.used() == 4
-    tokens = {"SOL": sum(250 * keep / price("SOL", k) for k in (0, 1, 6)), "DOGE": 250 * keep / price("DOGE", 1)}
+    assert calls.cash == pytest.approx(0) and (calls.used(), calls.used("SOL"), calls.used("DOGE")) == (8, 6, 2)
+    tokens = {"SOL": sum(125 * n * keep / price("SOL", k) for k, n in ((0, 1), (1, 2), (6, 3))),
+              "DOGE": sum(125 * keep / price("DOGE", k) for k in (1, 6))}
     assert {c: x["tokens"] / 10 ** Q.COINS[c][1] for c, x in calls.lots.items()} == pytest.approx(tokens)
     for k in range(10, 92):
         at(k)
     back = [tokens["SOL"] * price("SOL", 90) * keep, tokens["DOGE"] * price("DOGE", 91) * keep]
-    assert calls.cash == pytest.approx(sum(back)) and calls.cash > 1080 and f"${calls.cash:,.2f}" in calls.status()
+    assert calls.cash == pytest.approx(sum(back)) and calls.cash > 1100 and f"${calls.cash:,.2f}" in calls.status()
     assert [x["real"] for x in calls.past] == pytest.approx([back[0] / 750 - 1, back[1] / 250 - 1])
 
 
 def test_all_the_money_in_use(world):
     calls, api, at = world
     at(-15)
-    calls.lots["PEPE"] = dict(t=SEEN - 1200, due=SEEN + 4200, high=5.0, usual=0.01, since=9, steps=3, px=[100.0] * 3,
-                              parts=3, usd=750.0, tokens=int(7.5e4), todo=0, limit=101.0, until=0.0, deep=20.0)
+    calls.lots["PEPE"] = dict(t=SEEN - 1200, due=SEEN + 4200, high=5.0, usual=0.01, since=9, steps=3, px=[100.0] * 6,
+                              parts=6, usd=750.0, tokens=int(7.5e4), todo=0, limit=101.0, until=0.0, deep=20.0, each=4)
     calls.cash = 250.0
     heard = {k: t for k in range(-14, 30) if (t := at(k))}
-    assert list(heard) == [0] and calls.lots["SOL"]["usd"] == 250 and calls.cash == 0 and calls.used() == 4
+    assert list(heard) == [0, 1] and "<b>an eighth</b>" in heard[1][0]           # it wanted a quarter
+    assert calls.lots["SOL"]["usd"] == 250 and calls.cash == 0 and calls.used() == 8
     assert dict(t=SEEN + 60, coin="DOGE", missed="money") in calls.past and "all the money was in use" in calls.status()
 
 
@@ -170,8 +176,50 @@ def test_a_falling_market_is_called_too(world):
     calls, api, at = world
     api.btc = 90_000.0
     at(-15)
-    text = at(0)[0]
-    assert "falling markets like now" in text and Q.TESTED[False] in text and calls.lots["SOL"]["usd"] == 250
+    assert "buy SOL now" in at(0)[0] and calls.lots["SOL"]["usd"] == 125 and calls.market(api.now) < -0.2
+
+
+@pytest.mark.parametrize("fall, eighths", [(0.03, 1), (0.099, 1), (0.1, 2), (0.149, 2), (0.15, 4), (0.6, 4)])
+def test_the_bigger_the_fall_the_more_money(fall, eighths):
+    assert Q.size(fall) == eighths and eighths in Q.TESTED and eighths in Q.EIGHTHS
+
+
+@pytest.mark.parametrize("price, eighths", [(90.2, 1), (89.8, 2), (85.2, 2 * 2), (84.8, 6)])   # the last two: two steps
+def test_the_fall_counts_in_percent(world, price, eighths):
+    calls, api, at = world
+    api.wrong = {("ZEC", k): price for k in range(0, 60)}                       # it was at 100
+    at(-15)
+    text, = at(0)
+    assert f"{Q.usd(price)}: <b>{Q.EIGHTHS[eighths]}</b> of your money" in text and calls.used("ZEC") == eighths
+    assert "buy ZEC and SOL now" in text and ("leave this one out" in text) == (eighths == 1)    # SOL: an eighth
+
+
+def test_a_call_of_the_version_before_goes_on(world):
+    """It knew no sizes: one entry was a quarter of the money. Its call is bought further and sold as usual."""
+    calls, api, at = world
+    at(0)
+    lot = calls.lots["SOL"]
+    del lot["each"]
+    lot |= dict(usd=250.0, tokens=2 * lot["tokens"])
+    calls.cash = 750.0
+    assert "SOL fell further: buy more" in " ".join(at(1)) and calls.lots["SOL"]["usd"] > 400
+    assert "SOL, called" in calls.status()
+    heard = [t for k in range(2, 95) for t in at(k)]
+    assert any("SOL bought at" in t for t in heard) and calls.lots == {} and calls.cash > 1080
+
+
+def test_never_more_than_three_quarters_in_one_coin(world):
+    calls, api, at = world
+    api.wrong = {(c, k): 60.0 for c in ("NEAR", "HYPE", "ZEC") for k in range(0, 60)}            # -40% in one minute
+    api.wrong |= {("ZEC", k): 55.0 for k in range(0, 60)}
+    at(-15)
+    text, = at(0)
+    assert "• <b>ZEC</b> -45" in text and "<b>three quarters</b> of your money" in text and Q.TESTED[4] in text
+    assert "I call again to buy more" not in text and "leave this one out" not in text
+    # the biggest fall gets six eighths, one more coin the last two, and there is nothing left for the third and SOL
+    assert calls.used("ZEC") == 6 and calls.used() == 8 and calls.cash == pytest.approx(0) and len(calls.lots) == 2
+    assert sorted(x["coin"] for x in calls.past if x.get("missed") == "money")[-1] == "SOL" and len(calls.past) == 2
+    assert at(1) == at(2) == [] and calls.used() == 8
 
 
 def test_bitcoin_itself_is_not_called(world):
@@ -210,9 +258,9 @@ def test_solana_too_expensive_first(world):
     at(-15)
     assert "buy SOL now" in at(0)[0] and calls.lots["SOL"]["usd"] == 0 and calls.cash == 1000
     at(1)
-    assert calls.lots["SOL"]["todo"] == 2 and calls.lots["DOGE"]["usd"] == 250
+    assert calls.lots["SOL"]["todo"] == 3 and calls.lots["DOGE"]["usd"] == 125
     calls.swaps.dearer = {}
-    assert at(2) == [] and calls.lots["SOL"]["usd"] == 500 and calls.lots["SOL"]["todo"] == 0
+    assert at(2) == [] and calls.lots["SOL"]["usd"] == 375 and calls.lots["SOL"]["todo"] == 0
 
 
 def test_solana_stays_too_expensive(world):
@@ -229,7 +277,7 @@ def test_jupiter_does_not_answer(world):
     calls.swaps.silent = True
     at(-15)
     at(0)
-    assert calls.lots["SOL"]["tokens"] / 1e9 == pytest.approx(250 * 0.999 / price("SOL", 0))
+    assert calls.lots["SOL"]["tokens"] / 1e9 == pytest.approx(125 * 0.999 / price("SOL", 0))
     for k in range(1, 91):
         at(k)
     assert calls.past[0]["real"] == pytest.approx(SOL, abs=1e-3)
@@ -272,8 +320,8 @@ def test_a_crash_while_the_bot_was_off(world, late, called):
     texts = at(late)
     assert calls.last == dict(SOL=SEEN, DOGE=SEEN + 60)
     if called:                                           # one message for everything found
-        assert len(texts) == 1 and "buy SOL and DOGE now" in texts[0] and "<b>half</b> of your dollars" in texts[0]
-        assert calls.lots["SOL"]["px"] == pytest.approx([price("SOL", late)] * 2)
+        assert len(texts) == 1 and "buy SOL and DOGE now" in texts[0] and "<b>three eighths</b> of" in texts[0]
+        assert calls.lots["SOL"]["px"] == pytest.approx([price("SOL", late)] * 3)
         assert calls.lots["SOL"]["due"] == SEEN + 5400
     else:
         assert texts == [] and calls.lots == {} and "missed, the bot was off" in calls.status()
@@ -331,8 +379,9 @@ def test_no_check_without_bitcoins_prices(world):
 def test_yesterdays_average_is_good_enough(world):
     calls, api, at = world
     at(-20)                                              # before midnight
+    above = calls.market(api.now)
     api.no_days = True
-    assert "rising markets" in at(0)[0]
+    assert "buy SOL now" in at(0)[0] and calls.market(api.now) == pytest.approx(above, abs=0.2) and above > 0
 
 
 def test_a_restart_keeps_everything(world, tmp_path):
@@ -360,12 +409,15 @@ def test_a_broken_file_does_not_stop_the_bot(tmp_path, text):
     assert (tmp_path / "quick_calls.json.bad").exists()
 
 
-def test_the_longest_call_stays_one_message(world):
+def test_a_long_call_can_be_read(world):
     calls, api, at = world
     at(-15)
-    lot = dict(px=[100.0], high=5.0, since=59, limit=101.0, due=SEEN + 5400)
-    calls.lots = {c: lot for c in ("HYPE", "NEAR", "PEPE", "DOGE")}
-    assert len(split_message(calls.call(dict.fromkeys(calls.lots, 1), 0.1))) == 1
+    lot = dict(px=[100.0], high=5.0, since=59, limit=101.0, due=SEEN + 5400, steps=1)
+    calls.lots = {c: lot | dict(each=each) for c, each in zip(Q.COINS, (1, 2, 4) * 3)}
+    assert len(split_message(calls.call(dict.fromkeys([*Q.COINS][:4], 1)))) == 1
+    coins, rest = split_message(calls.call(dict.fromkeys(Q.COINS, 1)))           # all eight at once, that's rare
+    assert coins.count("👉") == 8 and rest.startswith("Your money") and "Sell all of it on" in rest
+    assert all(x.count(f"<{tag}") == x.count(f"</{tag}>") for x in (coins, rest) for tag in "ab")
 
 
 def test_commands(world):
@@ -411,7 +463,8 @@ def test_the_offers():
 def test_the_rule_is_frozen():
     r = Q.RULE
     assert (r.steps, r.back, r.middle, r.usual, r.hold, r.more, r.parts, r.above, r.wait, r.cost, r.too_late) == (
-        (10.0, 14.0, 18.0), 60, 3.0, 720, 90, 60, 4, 0.01, 10, 0.001, 5)
+        (10.0, 14.0, 18.0), 60, 3.0, 720, 90, 60, 8, 0.01, 10, 0.001, 5)
+    assert (r.bitcoin, r.sizes, r.most) == (3.0, ((0.15, 4), (0.10, 2), (0.0, 1)), 6)
     assert all(32 <= len(mint) <= 44 and 4 <= digits <= 9 for mint, digits in Q.COINS.values())
     assert Q.LOOK_BACK + r.back + 30 < 1500 and "SOL" in Q.COINS and "BTC" not in Q.COINS
 

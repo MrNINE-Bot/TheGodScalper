@@ -234,7 +234,7 @@ def test_a_crash_call(world):
 
 def test_quick_crashes_are_kept_while_a_crash_call_is_open(world):
     w = world().go(20)
-    w.api.fall(["BTC", "ETH", "SOL"], 30, 1, -0.06)
+    w.api.fall(["BTC", "ETH", "SOL"], 30, 1, -0.12)
     w.go(80)
     quick = w.lots("quick")
     assert set(quick) == {"ETH", "SOL"} and w.bot.big["due"] and w.bot.cash < 1       # they used all of the money
@@ -352,7 +352,7 @@ def test_the_second_half_of_a_crash_call_is_reserved(world):
     def quick(n):
         return dict(t=0.0, due=9e9, high=1.0, usd=0.0, tokens=0, parts=0, todo=n, px=[1.0], live=False)
 
-    one, two = quick(1), quick(2)
+    one, two = quick(2), quick(4)                        # eighths of the money
     b.lots |= {"SOL": one, "ETH": two}
     assert b.split([("SOL", one), ("ETH", two)], 9) == {"SOL": 150.0, "ETH": 300.0}
     calls = b.lot("dip", "SOL", 0.0, due=9e9, steps=1, until=9e9)
@@ -410,11 +410,12 @@ def test_a_sale_without_a_clear_answer_isnt_repeated(world):
 @pytest.mark.parametrize("limit, dollars", [(60, 1000), (1000, 200), (300, 5000)])
 def test_the_limit_holds_for_all_parts_together(world, limit, dollars):
     w = dip(world(live=True, limit=limit, dollars=dollars), minute=300)
-    w.api.fall(["BTC", "ETH", "SOL"], 100, 25, -0.06)
+    w.api.fall(["BTC", "ETH", "SOL"], 100, 3, -0.12)
     most = 0.0
     for minute in range(20, 1000, 20):
         w.go(minute, every=1 if 100 < minute < 160 else 5)
-        most = max(most, dollars - w.chain.have[T.USDC] / 1e6)
+        lost = -sum(p.get("gain", 0.0) for p in w.bot.past)
+        most = max(most, dollars - w.chain.have[T.USDC] / 1e6 - lost)        # what its coins cost
     assert {P.part(x) for x in w.bot.lots.values()} == {"trend", "dip"} and w.heard("⚡ <b>Bought")
     assert 0.9 * min(limit, dollars) < most <= min(limit, dollars) * 1.03
 
@@ -438,7 +439,7 @@ def test_a_file_from_before_the_plan(world):
     old_file(w, live=False)
     w.bot = w.start()
     w.bot.hello()
-    assert w.bot.whole and "DOGE" in w.bot.lots and w.heard("🆕") and w.heard("uses all four parts from now on")
+    assert w.bot.whole and "DOGE" in w.bot.lots and w.heard("🆕") and w.heard("uses all of it from now on")
     w.sent.clear()
     w.bot = w.start()
     w.bot.hello()
@@ -448,7 +449,7 @@ def test_a_file_from_before_the_plan(world):
     old_file(w, live=True)                               # real money: nothing new without a yes
     w.bot = w.start()
     w.bot.hello()
-    assert not w.bot.whole and w.bot.live and w.heard("nothing changes until you send /plan on")
+    assert not w.bot.whole and w.bot.live and w.heard("stay off until you send /plan on")
     w.go(300, every=10)
     assert not w.chain.orders and not w.lots("trend")
     text, ((button,),) = w.bot.commands()["plan"]("on")

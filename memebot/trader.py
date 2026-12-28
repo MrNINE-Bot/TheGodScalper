@@ -50,7 +50,7 @@ WEEK = 7 * 86400
 class Safety:
     least: float = 20.0             # dollars of real money it needs at least
     whole: float = 50.0             # the same for the whole plan: with less, the trend part's purchases get too small
-    smallest: float = 2.5           # dollars per purchase: below that the network fees eat too much
+    smallest: float = 4.0           # dollars per purchase: below that the network fees eat too much
     sol: float = 0.02               # SOL the wallet needs for fees before real money can be switched on
     floor: int = 10_000_000         # billionths of a SOL: with less, Jupiter takes no swap from the wallet, so coins
                                     # couldn't be sold any more. That is why the next three exist
@@ -58,8 +58,8 @@ class Safety:
     share: int = 16                 # one swap may pay at most 1/16 of the SOL above the floor to the network
     keep: int = 20_000_000          # this much is never sold, not even of the SOL it bought
     slippage: tuple = (100, 100, 200, 300, 500)     # hundredths of a percent, after 0, 1, 2 ... failed swaps
-    fee: tuple = (0.003, 0.012)     # part of a swap's value it may pay to the network for being quick: at first, and
-                                    # after some failed swaps
+    fee: tuple = (0.001, 0.012)     # part of a swap's value it may pay to the network for being quick: at first (some
+                                    # seconds don't matter), and after some failed swaps
     calm: tuple = (0.0005, 0.005)   # the same for good dips and the trend part, which don't hurry
     broken: float = 0.10            # so much cheaper on Solana than on the exchange: the coin itself is broken there
     fair: tuple = (0.03, 0.10)      # sell at most this far below the exchange price: at first, and after a while
@@ -123,13 +123,13 @@ class Trader(Plan):
                 time.sleep(0.1 * 2 ** k)
 
     # ---------- the parts of QuickCrashes that work differently here ----------
-    def call(self, new: dict, above: float) -> str:
+    def call(self, new: dict) -> str:
         return ""                                        # messages come with the swaps
 
     def deeper(self, more: dict) -> str:
         return ""
 
-    def sell(self, now: float, above: float) -> str:
+    def sell(self, now: float) -> str:
         return ""                                        # see trade()
 
     def buy(self, now: float):
@@ -289,7 +289,8 @@ class Trader(Plan):
             dollars = SAFE.test
         elif dollars < SAFE.smallest:
             raise SwapError(f"only ${dollars:.2f} are free for it" + (" in the wallet" if x["live"] else "")
-                            + ("" if quick else ", the rest is in use"))
+                            + (", and the network fees would eat the gain" if dollars >= 1 else
+                               "" if quick else ", the rest is in use"))
         q = self.order(x, USDC, mint, int(dollars * 1e6), dollars)
         price, market = dollars / (int(q["outAmount"]) / 10 ** digits), px or self.now.get(coin(k, x), 0.0)
         if price > (x["limit"] if quick else market * (1 + RULE.above)):
@@ -450,7 +451,7 @@ class Trader(Plan):
                     + (f"The other half follows on {clock(x['later'])}. " if x["later"] else "")
                     + f"I sell all of it on {clock(x['due'])}.")
         s, end, more = x["steps"], x["t"] + RULE.more * 60, ""
-        if s < len(RULE.steps) and self.used() < RULE.parts:
+        if s < len(RULE.steps) and self.used() < RULE.parts and self.used(k) < RULE.most:
             more = (f" If it falls below {usd(math.exp(x['high'] - RULE.steps[s] * x['usual']))} until "
                     f"{clock(end)}, I buy more.")
         first = x["parts"] == n
@@ -511,7 +512,7 @@ class Trader(Plan):
         self.halt("the safety stop came first")
         return ("\n\n" if after else "") + (
             f"🛑 <b>Safety stop.</b> {dollars_(-lost)} since the best moment, a quarter of the limit. In the tests it "
-            "was never more than 17%, so I don't buy any more. What I hold is still sold on time. Please look at it "
+            "was never more than 15%, so I don't buy any more. What I hold is still sold on time. Please look at it "
             "before you send /on.")
 
     def halt(self, why: str):
@@ -701,10 +702,11 @@ class Trader(Plan):
         if lack := self.missing(SAFE.least):
             return f"{line}\n{lack}"
         use = min(money, self.usdc)
+        sizes = [f"${d:,.2f}" for _, n in RULE.sizes[::-1] if (d := use * n / RULE.parts) >= SAFE.smallest]
         if "yes" not in a[1:] and not whole:
             return (f"🔴 <b>Switch to real money?</b>\n{line}\nI use at most <b>${money:,.0f}</b> of it. Two ways:\n\n"
-                    f"⚡ <b>Only quick crashes</b>, up to four purchases of ${use / RULE.parts:,.2f} at a time. {RISK}"
-                    "\n\n"
+                    f"⚡ <b>Only quick crashes</b>, with {names(sizes)} for one purchase: the bigger the fall, the "
+                    f"more. {RISK}\n\n"
                     f"🧩 <b>The whole plan</b> (/plan explains it). {RISKS}",
                     [[(f"🔴 Only quick crashes, up to ${money:,.0f}", f"/live {money:g} yes")]]
                     + [[(f"🔴 The whole plan, up to ${money:,.0f}", f"/live {money:g} plan")]] * (use >= SAFE.whole))
@@ -821,8 +823,9 @@ class Trader(Plan):
         if self.old:
             self.old = False
             self.save()
-            self.send(NEWS + ("You use real money, so nothing changes until you send /plan on." if self.live else
-                              "Your practice account uses all four parts from now on. /plan explains them."))
+            self.send(NEWS + (f"You use real money: the new sizes count for it, too, and your limit stays "
+                              f"${self.limit:,.0f}. The three new parts stay off until you send /plan on." if self.live
+                              else "Your practice account uses all of it from now on. /plan explains the four parts."))
         if not self.live and not any(x.get("live") for x in list(self.lots.values())):
             return
         try:
@@ -925,17 +928,17 @@ def stay_awake():
         pass
 
 
-RISK = ("In tests since 2019 it made +4% to +5% per call after costs, and 8 of 10 won. With $100 that was about $30 a "
-        "year. But calls come on only about 13 days a year, and 2019 and 2025 lost a little. In the worst crash so "
-        "far, on October 10, 2025, it was 58% below its best for a few minutes, and 11% after the sale. If a coin "
+RISK = ("In tests since 2019 it made about +3% to +4% per call after costs, and 3 of 4 won. With $100 that was about "
+        "$30 a year. But calls come on only about 13 days a year, and 2019 and 2025 lost a little. In the worst crash "
+        "so far, on October 10, 2025, it was 53% below its best for a few minutes, and 10% after the sale. If a coin "
         "collapses for good, a third of the money or more is gone. Only use money you can lose.")
-RISKS = ("In tests since September 2021, $100 made about $50 a year with it and $28 with only quick crashes; since "
-         "January 2025, $23 and $11. But at its worst it was 17% below its best, and 43% for a few minutes on October "
+RISKS = ("In tests since September 2021, $100 made about $58 a year with it and $29 with only quick crashes; since "
+         "January 2025, $24 and $8. But at its worst it was 14% below its best, and 37% for a few minutes on October "
          "10, 2025. It holds coins for days or weeks, so a sudden collapse can cost much more. I found these rules by "
          "looking at the same years, so expect clearly less. Only use money you can lose.")
 PLAN = ("🧩 <b>The plan: four parts, one account</b>\n"
-        "⚡ <b>Quick crashes</b>: a big coin crashes within an hour, and Bitcoin falls with it. I buy with a quarter of "
-        "the free money and sell 90 minutes later.\n"
+        "⚡ <b>Quick crashes</b>: a big coin crashes within an hour, and Bitcoin falls with it. I buy with an eighth, a "
+        "quarter or half of the free money: the deeper the fall, the more. 90 minutes later I sell.\n"
         "💥 <b>Crash calls</b>: Bitcoin, ETH and SOL crash together. I buy SOL in two halves and sell 4 hours later. "
         "Quick crashes that are open then are kept until that sale.\n"
         "🟢 <b>Good dips</b>: many strongly rising coins fall at once, and SOL is one of the strong ones. I buy SOL and "
@@ -945,7 +948,9 @@ PLAN = ("🧩 <b>The plan: four parts, one account</b>\n"
         "The last three only buy while Bitcoin is above its average price of the last 200 days. Until then they wait "
         "in dollars.")
 NEWS = ("🆕 <b>The crash trader can do more now.</b> Next to the quick crashes it has three new parts, the same ones as "
-        "in the dip caller: crash calls, good dips and the trend part. ")
+        "in the dip caller: crash calls, good dips and the trend part.\n"
+        "And quick crashes have new sizes: the deeper the fall, the more I buy. After a fall of less than 10% it's an "
+        "eighth of the free money, up to 15% a quarter, from there on half. Before, it was always a quarter.\n")
 LIVE = ("🔴 <b>Real money: how to switch it on</b>\n"
         "1. In Phantom, make a new account just for this. Send it dollars (USDC on Solana) and about 0.05 SOL for the "
         "fees.\n"

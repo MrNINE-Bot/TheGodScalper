@@ -9,8 +9,9 @@ the next hour or two (README, "Quick crashes"). Once a minute, on KuCoin's free 
    middle price of that hour, so that one wrong price before a normal one is no crash.
 2. Bitcoin must be falling with it: 3 of its own usual moves or more below its high of that hour. A coin that
    crashes alone often has a reason (a hack, a big owner who sells everything), and didn't come back in tests.
-3. Buy with a quarter of the money. If the price is 14 and then 18 usual moves below that high within the next
-   60 minutes, buy another quarter each time: the deeper the crash, the more came back in tests.
+3. Buy, and buy more if the price is 14 and then 18 usual moves below that high within the next 60 minutes. The bigger
+   the fall since that high, the more came back in tests, so the more money: an eighth of it after a fall of less
+   than 10%, a quarter up to 15%, half from there on, and at most three quarters in one coin.
 4. Sell all of it 90 minutes after the first call, whatever the price is then.
 5. In rising and in falling markets. That's the difference to the crash calls (crash.py), which need three coins at
    once and a rising market. If one of those is open when the 90 minutes are over, the coin is sold with it.
@@ -57,7 +58,7 @@ COINS = {
 
 @dataclass(frozen=True)
 class Rule:
-    """Frozen on 2026-12-24. Only calls after that day count as proof."""
+    """Frozen on 2026-12-24, the sizes on 2026-12-28. Only calls after that day count as proof."""
     steps: tuple = (10.0, 14.0, 18.0)   # usual hourly moves below the high: buy at each of them
     back: int = 60                  # minutes in which that high was
     middle: float = 3.0             # so many usual moves below the middle price of that hour, too
@@ -65,7 +66,9 @@ class Rule:
     usual: int = 720                # hours for the usual hourly move
     hold: int = 90                  # minutes from the first call to the sale
     more: int = 60                  # minutes from the first call in which it buys more
-    parts: int = 4                  # of the money: one for each purchase, so at most 4 at a time
+    parts: int = 8                  # the money is spent in eighths:
+    sizes: tuple = ((0.15, 4), (0.10, 2), (0.0, 1))     # so many for one purchase after a fall of at least so much,
+    most: int = 6                   # and at most so many for one coin
     market: int = 200               # days: a rising market is Bitcoin above its average price of that time
     above: float = 0.01             # buy only up to this much above the price of the call
     wait: int = 10                  # minutes to wait for such a price
@@ -74,6 +77,11 @@ class Rule:
 
 
 RULE = Rule()
+
+
+def size(fall: float) -> int:
+    """Eighths of the money for one purchase after such a fall (0.1 is 10%)."""
+    return next(n for least, n in RULE.sizes if fall >= least)
 
 
 class Swaps:
@@ -149,9 +157,9 @@ class QuickCrashes(Caller):
         since = hour[::-1].index(high) + 1
         return (high - p[m]) / usual, high, usual, since, (statistics.median(hour) - p[m]) / usual
 
-    def used(self) -> int:
-        """How many parts of the money the open calls need."""
-        return sum(len(x["px"]) for x in self.lots.values())
+    def used(self, only: str = "") -> int:
+        """Eighths of the money in the open calls, or in that of one coin."""
+        return sum(len(x["px"]) for c, x in self.lots.items() if only in ("", c))
 
     def check(self, now: float | None = None) -> bool:
         """The check of the last full minute, and of the ones before if the bot was off. False: already done."""
@@ -160,9 +168,8 @@ class QuickCrashes(Caller):
         if minute <= self.checked:
             return False
         fresh, new, more = self.fetch(now), {}, {}
-        above = self.market(now)
         with self.lock:
-            sold = self.sell(now, above)
+            sold = self.sell(now)
             for m in range(min(self.first(c, minute) for c in fresh), minute + 1):
                 t, seen = (m + 1) * 60.0, []             # the moment this minute was over
                 market = self.depth("BTC", m)
@@ -182,7 +189,8 @@ class QuickCrashes(Caller):
                 # the biggest falls first, in case the money isn't enough for all of them
                 for c, n, deep, high, usual, since in sorted(seen, key=lambda q: self.close[q[0]][m] - q[3]):
                     x, price = self.lots.get(c), math.exp(self.close[c][minute])
-                    n = min(n, RULE.parts - self.used())
+                    each = size(1 - math.exp(self.close[c][m] - high))
+                    n = min(n * each, RULE.most - self.used(c), RULE.parts - self.used())
                     if now - t > RULE.too_late * 60 or n < 1:
                         if not x:
                             why = "off" if now - t > RULE.too_late * 60 else "money"
@@ -194,7 +202,7 @@ class QuickCrashes(Caller):
                                                 tokens=0)
                     x["px"] += [price] * n
                     x |= dict(todo=x.get("todo", 0) + n, limit=math.exp(self.close[c][m]) * (1 + RULE.above),
-                              until=now + RULE.wait * 60, deep=deep)
+                              until=now + RULE.wait * 60, deep=deep, each=each)
                     if c in new or len(x["px"]) == n:
                         new[c] = len(x["px"])
                     else:
@@ -203,7 +211,7 @@ class QuickCrashes(Caller):
             self.checked = minute
             self.save()
         self.problem = ""
-        for text in filter(None, (sold, self.call(new, above), self.deeper(more))):
+        for text in filter(None, (sold, self.call(new), self.deeper(more))):
             self.send(text)
         if any(x.get("todo") for x in self.lots.values()):
             with self.lock:
@@ -220,21 +228,29 @@ class QuickCrashes(Caller):
     def fell(x: dict) -> str:
         return f"{x['px'][-1] / math.exp(x['high']) - 1:+.1%}"
 
-    def call(self, new: dict, above: float) -> str:
-        """The message for coins that crashed just now: {coin: parts of the money to buy with}."""
+    @staticmethod
+    def paid(x: dict) -> str:
+        """The prices of a call's purchases: $100.00, $95.00 and $92.00"""
+        return names(dict.fromkeys(map(usd, x["px"])))
+
+    def call(self, new: dict) -> str:
+        """The message for coins that crashed just now: {coin: eighths of the money to buy with}."""
         if not new:
             return ""
         lots = {c: self.lots[c] for c in new}
         lines = [f"• <b>{c}</b> {self.fell(x)} in {x['since']} minutes, now {usd(x['px'][-1])}: "
-                 f"<b>{PARTS[new[c]]}</b> of your dollars, below <b>{usd(x['limit'])}</b>\n👉 {buy_link(c)}"
+                 f"<b>{EIGHTHS[new[c]]}</b> of your money, below <b>{usd(x['limit'])}</b>\n👉 {buy_link(c)}"
                  for c, x in lots.items()]
         due = max(x["due"] for x in lots.values())
+        again = any(x["steps"] < len(RULE.steps) and self.used(c) < RULE.most for c, x in lots.items())
+        small = all(x["each"] == 1 for x in lots.values())
         return (f"⚡ <b>QUICK CRASH: buy {names(new)} now</b>\n" + "\n".join(lines)
-                + f"\n\nSwap dollars you have ready (USDC). If the price is higher, wait up to {RULE.wait} minutes for "
-                f"it, then leave it.\n<b>Sell all of it on {clock(due)}</b> ({RULE.hold} minutes). I'll tell you.\n"
-                "It may fall further first. If it gets much deeper, I call again to buy more. No stop-loss.\n\n"
-                f"Tests in {'rising' if above >= 0 else 'falling'} markets like now, after costs: "
-                f"{TESTED[above >= 0]}. Practice first.")
+                + "\n\nYour money is all you set aside for quick crashes, in dollars (USDC). If the price is higher, "
+                f"wait up to {RULE.wait} minutes for it, then leave it.\n"
+                f"<b>Sell all of it on {clock(due)}</b> ({RULE.hold} minutes). I'll tell you.\n"
+                "It may fall further first. " + "If it gets much deeper, I call again to buy more. " * again
+                + "No stop-loss.\n\n" + tested(lots.values())
+                + " That's little, so you can also leave this one out." * small + " Practice first.")
 
     def deeper(self, more: dict) -> str:
         """The message for coins that fell further since their call."""
@@ -242,11 +258,10 @@ class QuickCrashes(Caller):
             return ""
         lots = {c: self.lots[c] for c in more}
         return (f"⚡⚡ <b>{names(more)} fell further: buy more</b>\n"
-                + "\n".join(f"• <b>{c}</b> {self.fell(x)}, now {usd(x['px'][-1])}: <b>"
-                            f"{'another quarter' if more[c] == 1 else PARTS[more[c]]}</b> of your dollars, below "
-                            f"<b>{usd(x['limit'])}</b>. Sell it with the first part, on {clock(x['due'])}"
-                            f"\n👉 {buy_link(c)}" for c, x in lots.items())
-                + f"\n\nIn tests {DEEPER}.")
+                + "\n".join(f"• <b>{c}</b> {self.fell(x)}, now {usd(x['px'][-1])}: <b>{EIGHTHS[more[c]]}</b> of your "
+                            f"money, below <b>{usd(x['limit'])}</b>. Sell it with the first purchase, on "
+                            f"{clock(x['due'])}\n👉 {buy_link(c)}" for c, x in lots.items())
+                + f"\n\n{tested(lots.values())}")
 
     # ---------- practice money ----------
     def worth(self) -> float:
@@ -271,7 +286,7 @@ class QuickCrashes(Caller):
                 self.cash -= dollars
                 x |= dict(usd=x["usd"] + dollars, tokens=x["tokens"] + got, parts=x["parts"] + n, todo=0)
 
-    def sell(self, now: float, above: float) -> str:
+    def sell(self, now: float) -> str:
         """The 90 minutes are over: sell, and write how it went. With a crash call still open: keep it until its end."""
         due, big = {c: x for c, x in self.lots.items() if now >= x["due"]}, self.crash and self.crash.lot
         keep = bool(due and big and not big["watch"] and big["due"] > now)
@@ -282,7 +297,7 @@ class QuickCrashes(Caller):
         for c, x in due.items():
             end = px.get(c, x["px"][-1])
             result = sum(end * (1 - RULE.cost) / (p * (1 + RULE.cost)) for p in x["px"]) / len(x["px"]) - 1
-            lines.append(f"• {c} bought at {' and '.join(map(usd, x['px']))}, now {usd(end)}: <b>{pct(result)}</b>")
+            lines.append(f"• {c} bought at {self.paid(x)}, now {usd(end)}: <b>{pct(result)}</b>")
             if keep:
                 x["due"] = big["due"]
                 continue
@@ -336,7 +351,7 @@ class QuickCrashes(Caller):
             out += self.near() if self.on else ["Start with /quick on."]
             for c, x in self.lots.items():
                 now = self.now.get(c, x["px"][-1])
-                out.append(f"⚡ {c}, called {clock(x['t'])} at {' and '.join(map(usd, x['px']))}, now {usd(now)} "
+                out.append(f"⚡ {c}, called {clock(x['t'])} at {self.paid(x)}, now {usd(now)} "
                            f"({pct(sum(now / p for p in x['px']) / len(x['px']) - 1)}). Sell on {clock(x['due'])}.")
             out.append("\n" + self.account())
             why = {"off": "missed, the bot was off", "money": "not called, all the money was in use"}
@@ -355,14 +370,24 @@ def names(coins) -> str:
     return x[0] if len(x) == 1 else ", ".join(x[:-1]) + " and " + x[-1]
 
 
-PARTS = {1: "a quarter", 2: "half", 3: "three quarters"}
-# bought 1 to 10 minutes after the call, never above the limit, 0.2% cost, August 2019 to December 2026
-TESTED = {True: "+5.9% per call on average, 88 of 100 won, the worst lost 11% (153 calls since 2019)",
-          False: "+3.9% per call on average, 72 of 100 won, the worst lost 14% (80 calls since 2019)"}
-DEEPER = "the first purchase made +4% on average, the second +7% and the third +9%"
+EIGHTHS = {1: "an eighth", 2: "a quarter", 3: "three eighths", 4: "half", 5: "five eighths", 6: "three quarters"}
+# By eighths of the money. Bought 1 to 10 minutes after the call, never above the limit, 0.2% cost, August 2019 to
+# December 2026, 231 purchases
+TESTED = {1: "less than 10%: +0.6% on average, 66 of 100 won", 2: "10% to 15%: +2.5% on average, 72 of 100 won",
+          4: "15% or more: +10.7% on average, 90 of 100 won"}
+
+
+def tested(lots) -> str:
+    """What such purchases made in tests, by the size of the fall."""
+    return ("In tests since 2019, purchases after a fall of " + "; ".join(
+        TESTED[n] for n in sorted({x["each"] for x in lots})) + " (after costs, the worst lost 15%).")
+
+
 ABOUT = ("<b>How it works</b>: once a minute I look at " + names(COINS) + ". When one of them crashes within an hour "
          "while Bitcoin falls, too, I call to buy it, and 90 minutes later to sell it. That also worked in falling "
          "markets. A coin that crashes alone often doesn't come back.\n"
+         "The bigger the fall, the more came back. So the call says how much of your money to use: an eighth after a "
+         "fall of less than 10%, a quarter up to 15%, half after a bigger one.\n"
          "Swap on jup.ag in Manual mode (no fee). The swap button inside the Phantom app takes 0.85% each time. "
          "Use the links in the calls: by name, you may get a fake coin.\n"
          "Test results: README, \"Quick crashes\". Stop: /quick off, start again: /quick reset 500")

@@ -138,8 +138,9 @@ class Chain:
 
 
 class World:
-    """The crash of 2026-02-06: SOL is called at minute 0, 1 and 6, and DOGE at minute 1. Only with the quick crashes;
-    all four parts of the plan together are tested in test_parts.py."""
+    """The crash of 2026-02-06: SOL is called at minute 0 (an eighth of the money), 1 (a quarter) and 6 (three eighths),
+    and DOGE at minute 1 and 6 (an eighth each). Only with the quick crashes; all four parts of the plan together are
+    tested in test_parts.py."""
 
     def __init__(self, path, live=False, limit=1000.0, **chain):
         self.api, self.sent, self.path = Prices(), [], str(path)
@@ -200,21 +201,26 @@ def gain(c, bought, sold, cost=0.0005):
     return sum(price(c, sold) / price(c, k) for k in bought) / len(bought) * (1 - cost) ** 2 - 1
 
 
+BOUGHT = [0, 1, 1, 6, 6, 6]                  # SOL: the minute in which each eighth of the money was spent
+
+
 def test_practice_money(world):
     w = world()
     w.go(95)
     assert not w.chain.orders and w.bot.lots == {}       # nothing was ever ordered for the wallet
     sol, doge = w.bot.past
-    assert (sol["coin"], sol["parts"], doge["coin"], doge["parts"]) == ("SOL", 3, "DOGE", 1)
-    assert sol["result"] == pytest.approx(gain("SOL", [0, 1, 6], 90), abs=1e-4)
-    assert doge["result"] == pytest.approx(gain("DOGE", [1], 91), abs=1e-4)
-    # a quarter of the 1,000 dollars for each purchase
+    assert (sol["coin"], sol["parts"], doge["coin"], doge["parts"]) == ("SOL", 6, "DOGE", 2)
+    assert sol["result"] == pytest.approx(gain("SOL", BOUGHT, 90), abs=1e-4)
+    assert doge["result"] == pytest.approx(gain("DOGE", [1, 6], 91), abs=1e-4)
+    # six eighths of the 1,000 dollars for SOL, two for DOGE
     assert w.bot.cash == pytest.approx(1000 + 750 * sol["result"] + 250 * doge["result"], abs=0.5)
-    first, second, third, fourth, sold1, sold2 = w.sent
-    assert "⚡ <b>Bought SOL for $250.00</b> (practice money)" in first and "I buy more" in first
-    assert "Bought DOGE for $250.00" in second + third
+    first, second, third, fourth, fifth, sold1, sold2 = w.sent
+    assert "⚡ <b>Bought SOL for $125.00</b> (practice money)" in first and "I buy more" in first
+    assert "Bought DOGE for $125.00" in second + third
     assert "It fell further: bought more SOL for $250.00" in second + third
-    assert "bought more SOL for $250.00" in fourth and "I buy more" not in fourth       # all four quarters are used
+    last = fourth + fifth
+    assert "bought more SOL for $375.00" in last and "bought more DOGE for $125.00" in last
+    assert "I buy more" not in fifth                     # all the money is used
     assert "✅ <b>Sold SOL for $" in sold1 and "✅ <b>Sold DOGE for $" in sold2 and "2 of 2 calls won" in sold2
 
 
@@ -222,11 +228,12 @@ def test_real_money(world):
     w = world(live=True)
     w.go(95)
     chain, (sol, doge) = w.chain, w.bot.past
-    assert [len(chain.done(s, c)) for s in ("buy", "sell") for c in ("SOL", "DOGE")] == [3, 1, 1, 1]
-    assert all(o["amount"] == 250_000_000 for o in chain.done("buy", "SOL") + chain.done("buy", "DOGE"))
+    assert [len(chain.done(s, c)) for s in ("buy", "sell") for c in ("SOL", "DOGE")] == [3, 2, 1, 1]
+    assert [o["amount"] / 1e6 for o in chain.done("buy", "SOL")] == [125, 250, 375]
+    assert [o["amount"] / 1e6 for o in chain.done("buy", "DOGE")] == [125, 125]
     assert chain.left() == [] and chain.have[SOL] > 20_000_000
-    assert sol["gain"] + doge["gain"] == pytest.approx(w.made(), abs=0.5) and w.made() > 80
-    assert sol["result"] == pytest.approx(gain("SOL", [0, 1, 6], 90) - 0.0008, abs=0.0003)      # the highest fees
+    assert sol["gain"] + doge["gain"] == pytest.approx(w.made(), abs=0.5) and w.made() > 100
+    assert sol["result"] == pytest.approx(gain("SOL", BOUGHT, 90) - 0.0008, abs=0.0003)         # the highest fees
     assert all("🔴 real money" in s for s in w.sent) and w.bot.cash == 1000       # the practice account didn't move
     assert "2 of 2 calls won" in w.say("status") and "REAL MONEY" in w.say("status")
 
@@ -237,7 +244,7 @@ def test_nothing_is_bought_twice_or_forgotten(world, what):
     w.chain.how = {"SOL": [what]}
     w.go(89)
     buys = w.chain.done("buy", "SOL")
-    assert sum(o["amount"] for o in buys) == 750_000_000 and w.bot.lots["SOL"]["parts"] == 3
+    assert sum(o["amount"] for o in buys) == 750_000_000 and w.bot.lots["SOL"]["parts"] == 6
     assert w.bot.lots["SOL"]["tokens"] == sum(o["out"] for o in buys)
     w.chain.how = {"SOL": [what], "DOGE": [what]}
     w.go(100)
@@ -304,14 +311,34 @@ def test_no_sale_far_below_the_exchange_price(world):
 def test_the_limit(world):
     w = world(live=True, limit=100)
     w.go(80)
-    assert [o["amount"] for o in w.chain.orders] == [25_000_000] * 4
+    assert sorted(o["amount"] / 1e6 for o in w.chain.orders) == [12.5, 12.5, 12.5, 25, 37.5]
     w = world(live=True, limit=5000, dollars=80)         # the wallet has less
     w.go(80)
-    assert sum(o["amount"] for o in w.chain.orders) <= 80e6 and w.chain.orders[0]["amount"] == 20_000_000
+    assert sum(o["amount"] for o in w.chain.orders) <= 80e6 and w.chain.orders[0]["amount"] == 10_000_000
     w = world(live=True, limit=100)
     w.chain.have[T.USDC] = 3_000_000                     # nearly nothing left
     w.go(80)
-    assert not w.chain.orders and w.heard("only $0.75 are free for it in the wallet")
+    assert not w.chain.orders and w.heard("DOGE: only $0.75 are free for it in the wallet.")
+    assert w.heard("SOL: only $2.25 are free for it in the wallet, and the network fees would eat the gain.")
+
+
+def test_never_more_than_three_quarters_in_one_coin(world):
+    w = world()
+    w.api.wrong = {("ZEC", k): 84.8 - 4 * (k > 2) for k in range(0, 90)}         # from 100: two of the three steps
+    w.go(9)
+    text, = w.heard("ZEC")
+    assert "Bought ZEC for $750.00" in text and "I buy more" not in text and w.bot.lots["ZEC"]["steps"] >= 2
+    assert w.bot.used("ZEC") == 6 and w.bot.used() == 8 and w.bot.cash == pytest.approx(0)
+
+
+def test_a_small_account_buys_nothing_the_fees_would_eat(world):
+    w = world(live=True, limit=20)
+    w.go(0.9)
+    assert not w.chain.orders and "only $2.50 are free for it in the wallet, and the network fees" in w.say("status")
+    w.go(5)                                              # with the second purchase it's worth it
+    assert [(o["coin"], o["amount"] / 1e6) for o in w.chain.orders] == [("SOL", 7.5)]
+    w.go(8)
+    assert sum(o["amount"] for o in w.chain.orders) == 20e6 and w.bot.used() == 8
 
 
 def test_offline_during_the_crash_and_the_sale(world):
@@ -381,10 +408,11 @@ def test_switching_to_real_money(world):
     assert "at least $20" in say("live", "100 yes") and not w.bot.live
     w.chain.have[T.USDC] = 300_000_000
     text, ((only,), (whole,)) = w.bot.commands()["live"]("$100")
-    assert "at most <b>$100</b>" in text and "$25.00 at a time" in text and "TraderWallet" in text and not w.bot.live
+    assert "at most <b>$100</b>" in text and "$12.50, $25.00 and $50.00 for one purchase" in text and not w.bot.live
+    assert "TraderWallet" in text
     assert (only[1], whole[1]) == ("/live 100 yes", "/live 100 plan") and "expect clearly less" in text
     text, buttons = w.bot.commands()["live"]("$30")      # too little for the whole plan
-    assert [q[0][1] for q in buttons] == ["/live 30 yes"]
+    assert [q[0][1] for q in buttons] == ["/live 30 yes"] and "with $7.50 and $15.00 for one purchase" in text
     assert "at least $50" in say("live", "30 plan") and not w.bot.live
     assert "REAL MONEY is on" in say("live", "100 yes") and w.bot.live and not w.bot.whole
     assert w.start().live and w.start().limit == 100     # also after a restart
@@ -396,7 +424,7 @@ def test_a_lot_stays_what_it_was(world):
     w.go(0.9)
     w.say("live", "100 yes")
     w.go(10)                                             # DOGE is called with real money, SOL was practice money
-    assert w.bot.lots["SOL"]["parts"] == 3 and {o["coin"] for o in w.chain.orders} == {"DOGE"}
+    assert w.bot.lots["SOL"]["parts"] == 6 and {o["coin"] for o in w.chain.orders} == {"DOGE"}
     assert "still sell DOGE (real money)" in w.say("practice")
     w.say("plan", "off")
     w.go(95)
@@ -434,13 +462,13 @@ def test_off_on_and_reset(world):
     assert w.bot.cash == 500 and len(w.bot.past) >= 1 and w.bot.live
 
 
-def test_a_quarter_that_couldnt_be_spent_is_free_again(world):
+def test_what_couldnt_be_spent_is_free_again(world):
     w = world(live=True)
     w.chain.dearer = {"SOL": 0.12}
     w.go(7)
-    assert w.bot.used() == 4                             # DOGE has one, and SOL waits for the price with three
+    assert w.bot.used() == 8                             # DOGE has two, and SOL waits for the price with six
     w.go(20)
-    assert w.bot.used() == 1 and w.bot.lots["SOL"]["parts"] == 0
+    assert w.bot.used() == 2 and w.bot.lots["SOL"]["parts"] == 0
 
 
 def test_the_sol_for_the_fees(world):
@@ -583,7 +611,7 @@ def test_the_key_of_another_wallet(world):
     w.bot, w.chain.address = w.start(), "OtherWallet"
     assert "another wallet than the one with the coins I hold" in w.say("live", "100")
     w.go(20)
-    assert len(w.chain.orders) == 3 and w.bot.lots["SOL"]["parts"] == 2     # no swap with the wrong wallet
+    assert len(w.chain.orders) == 3 and w.bot.lots["SOL"]["parts"] == 3     # no swap with the wrong wallet
     w = world(live=True)
     w.bot, w.chain.address = w.start(), "OtherWallet"
     w.bot.hello()

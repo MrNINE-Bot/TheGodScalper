@@ -1,7 +1,8 @@
 """The plan of the crash trader (trader.py): its four parts, what each of them buys and sells, when, and how they share
 the money. The rules are those of the dip caller, unchanged:
 
-  Quick crashes (quick.py), at all times. Each purchase takes a quarter of the money that no other part holds.
+  Quick crashes (quick.py), at all times. Each purchase takes an eighth, a quarter or half of the money that no other
+  part holds: the bigger the fall, the more.
   Crash calls (crash.py): SOL, half at the call and half 10 minutes later, sold 4 hours after the call. Quick crashes
   whose 90 minutes are over while such a call is open are kept until it ends.
   Good dips (gooddip.py): SOL, and only if SOL itself is one of the strongly rising coins. Sold 3 days later.
@@ -114,10 +115,10 @@ class Plan(QuickCrashes):
             self.big, self.heard = dict(x["big"]), dict(x["heard"])
 
     # ---------- the money ----------
-    def used(self) -> int:
-        """Quarters of the quick crashes in use. One that couldn't be spent in time is free again for the next one."""
-        return sum(x["parts"] + x.get("todo", 0) for x in self.lots.values()
-                   if part(x) == "quick" and not x.get("test"))
+    def used(self, only: str = "") -> int:
+        """Eighths of the quick crashes in use. What couldn't be spent in time is free again for the next one."""
+        return sum(x["parts"] + x.get("todo", 0) for k, x in self.lots.items()
+                   if only in ("", k) and part(x) == "quick" and not x.get("test"))
 
     def value(self, key: str, x: dict) -> float:
         """What a lot is worth at the newest exchange price."""
@@ -125,11 +126,11 @@ class Plan(QuickCrashes):
         return x["tokens"] / 10 ** WALLET[c][1] * self.now.get(c, x["px"][-1])
 
     def money(self, live: bool) -> tuple[float, float, dict, int]:
-        """(all the money, dollars free now, {part: dollars in it}, free quarters of the quick crashes) of the
+        """(all the money, dollars free now, {part: dollars in it}, free eighths of the quick crashes) of the
         practice account or of the real money. The coins of the trend part count with today's price, all others with
         what they cost, because they are sold soon. Real money: neither what the coins cost nor what they are worth may
         be more than the limit."""
-        held, flying, quarters, cost = dict.fromkeys(PARTS, 0.0), 0.0, RULE.parts, 0.0
+        held, flying, eighths, cost = dict.fromkeys(PARTS, 0.0), 0.0, RULE.parts, 0.0
         for k, x in self.lots.items():
             if x.get("live", self.live) != live or x.get("test"):
                 continue
@@ -139,18 +140,18 @@ class Plan(QuickCrashes):
             cost += way + x["usd"]
             held[part(x)] += way + (self.value(k, x) if part(x) == "trend" else x["usd"])
             if part(x) == "quick":
-                quarters -= x["parts"] + (w["n"] if way else 0)
+                eighths -= x["parts"] + (w["n"] if way else 0)
         cash, coins = (self.usdc if live else self.cash) - flying, sum(held.values())
         total = min(self.limit, cash + coins) if live else cash + coins
         free = min(total - coins, self.limit - cost) if live else cash
-        return total, max(0.0, min(cash, free)), held, quarters
+        return total, max(0.0, min(cash, free)), held, eighths
 
     def split(self, buying: list, real: int) -> dict:
         """{key: how many dollars to buy this lot with now}. buying: [(key, lot)], the most urgent first; real: for
         so many purchases with real money the SOL for the network fees is enough."""
         out = {}
         for live in (False, True):
-            total, cash, held, quarters = self.money(live)
+            total, cash, held, eighths = self.money(live)
             # the second half of a crash call isn't free for anything else
             later = sum(x["half"] for x in self.lots.values() if part(x) == "crash" and x["live"] == live
                         and (x["later"] or x["todo"]))
@@ -163,8 +164,8 @@ class Plan(QuickCrashes):
                     continue
                 n, calls = x["todo"], total * (1 - SHARE) - held["quick"] - held["crash"] - held["dip"]
                 if part(x) == "quick":
-                    d = (cash - later) * n / max(n, quarters)
-                    quarters -= n
+                    d = (cash - later) * n / max(n, eighths)
+                    eighths -= n
                 elif part(x) == "crash":
                     d = min(cash, n * (x["half"] or min(cash, calls) / 2))
                 elif part(x) == "dip":
@@ -195,7 +196,7 @@ class Plan(QuickCrashes):
         return True
 
     def lot(self, kind: str, c: str, t: float, **more) -> dict:
-        """Something new to buy, for a part that doesn't work with quarters."""
+        """Something new to buy, for a part that doesn't work with eighths."""
         return dict(part=kind, coin=c, t=t, px=[self.now[c]], usd=0.0, tokens=0, parts=0, todo=1,
                     live=self.live) | more
 
