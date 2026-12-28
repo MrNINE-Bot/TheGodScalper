@@ -180,6 +180,27 @@ def test_the_trend_part_sells_some_of_a_coin(world):
     assert sum(p["gain"] for p in w.bot.past) == pytest.approx(w.bot.cash - 1000, abs=1e-6)
 
 
+def test_the_trend_part_pays_no_silly_prices(world):
+    w = world()
+    w.chain.dearer = dict(BTC=0.02, ETH=-0.15)           # on Solana: too dear, and so cheap that something is wrong
+    w.go(30)
+    lots = w.lots("trend")
+    assert {x["coin"] for x in lots.values() if x["tokens"]} == {"SOL"}
+    assert "more than 1% above the exchange price" in lots["trend BTC"]["why"]
+    assert "something is wrong with it there" in lots["trend ETH"]["why"]
+    text, = w.sent
+    assert "Trend: bought SOL for" in text and "It still wants to buy BTC and ETH (on Solana it stayed" in text
+    w.chain.dearer = dict(BTC=0.008)
+    w.go(40)
+    assert all(x["tokens"] for x in w.lots("trend").values()) and "bought BTC for" in w.sent[-1]
+    w.chain.dearer = dict(BTC=-0.05)                     # it sells for 5% less only after five minutes
+    w.bot.end_trend(False)
+    w.go(44)
+    assert set(w.bot.lots) == {"trend BTC"}
+    w.go(48)
+    assert not w.bot.lots
+
+
 def test_a_falling_market(world):
     w = world()
     w.api.fall(["BTC"], -60 * 1440, 1440, -0.6)          # far below its average price
