@@ -931,7 +931,7 @@ def stay_awake():
 RISK = ("In tests since 2019 it made about +3% to +4% per call after costs, and 3 of 4 won. With $100 that was about "
         "$30 a year. But calls come on only about 13 days a year, and 2019 and 2025 lost a little. In the worst crash "
         "so far, on October 10, 2025, it was 53% below its best for a few minutes, and 10% after the sale. If a coin "
-        "collapses for good, a third of the money or more is gone. Only use money you can lose.")
+        "collapses, half of the money or more can be gone. Only use money you can lose.")
 RISKS = ("In tests since September 2021, $100 made about $58 a year with it and $29 with only quick crashes; since "
          "January 2025, $24 and $8. But at its worst it was 14% below its best, and 37% for a few minutes on October "
          "10, 2025. It holds coins for days or weeks, so a sudden collapse can cost much more. I found these rules by "

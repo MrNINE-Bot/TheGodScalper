@@ -80,6 +80,8 @@ Also tried and dropped:
   stayed the same)
 - deep buy orders far below the price (they earned on the same days as the good dips, otherwise a coin toss)
 - the good-dip rule on 4 to 8 hours instead of a day, for more calls (the bounce is too small for the costs)
+- quick crashes that are big in percent, but not unusual for that coin (+5% to +6% on average, but in one of the two
+  hardest tests the account got worse), and selling later than after 90 minutes (no gain in the whole plan)
 - trading by the time of day, breakouts, and following trends every few hours (good for years, gone in 2025 and 2026)
 - betting on falling prices of BTC, ETH and SOL (+0.5% a year, worst drop -60%)
 - betting on falling prices of newly listed coins (nothing on average: 1 in 5 doubled first, and the whole bet was
@@ -92,8 +94,8 @@ Also tried and dropped:
   nothing without the two best pairs
 - every week the 5 strongest of the 30 biggest coins (no better than chance, worst drop -87%)
 - well-known signals for Bitcoin and other big coins. Most of them worked once and then stopped:
-  - the turn of the month (+3.4% a month until 2019, nothing since), and the day before the Fed's decisions (nothing
-    since 2021)
+  - the turn of the month (+3.4% a month until 2019, nothing since), the day before the Fed's decisions (nothing
+    since 2021), and the days around the monthly end of options (no better than chance)
   - Monday after a weekend that fell 3% or more (+1.4% until 2021, -0.5% since)
   - extreme fear (12 times, 58% won, worse than buying on any other day)
   - lots of attention (page views on Wikipedia: good until 2020, a bad sign since)
@@ -107,6 +109,11 @@ Also tried and dropped:
   +1%, and some never came back)
 - coins that are cheaper on Solana than on an exchange (it was the exchange's price that came back, so nothing to earn),
   and coins somebody paid DexScreener to promote (70 paid profiles: -8% after 15 minutes, -34% after an hour)
+- following the best traders of big coins (539 public futures accounts: the best tenth until March 2026 made nothing
+  after that. Only losers stayed losers)
+- the big coin that fell most in the last 1 to 3 days (it went on doing worse than the others), the first coins to
+  recover after a crash (better than the rest in only 1 of 3 cases), the year's biggest losers in January (no better)
+- owning big coins only while Wall Street is closed (in 2026 it lost 40% with Bitcoin, 48% with SOL)
 - stock tokens that fell over the weekend (27 trades on 10 weekends: 70% won, but too few to tell it from luck)
 - coins that pay the most to their holders, compared with what they cost (90 coins, one year: no better than the rest)
 - dips in stock indexes (Nasdaq-100 since 1986: about +2% a year)
@@ -659,6 +666,10 @@ numbers: first, second and third purchase, with the same money each, bought at t
 - **The sizes** came last. I chose them with 20 other coins, wrote them down, and then compared them on the eight coins
   with four equal quarters: +59% against +49% a year in 2019 to 2021, +31% against +32% in 2022 and 2023, +34% against
   +23% since 2024. At Coinbase, 2016 to July 2019, it was +25% against +24%.
+- **Coins picked without hindsight** (the hardest test, made last): on each day since August 2019 the 30 coins with the
+  most trading *at that time*, without any coin I had used before. 1,137 purchases of 87 coins on 120 days made +6.2% on
+  average after 0.3% costs (+3.7% if every day counts the same), 80% won. Only 2019 (-3.1%) and 2025 (-0.7%) lost. The
+  size of the fall decided there, too: less than 10% made +0.6%, 10% to 15% +3.4%, more +10.4%.
 - **Being late costs little:** 3 minutes late the account still made +38% a year, 5 minutes late +36%.
 
 **What to expect**
@@ -669,9 +680,12 @@ numbers: first, second and third purchase, with the same money each, bought at t
   borrowed money, and no stop-loss: it would sell at the worst moment.
 - **Don't skip the next call after a loss.** Within a week after a call that lost more than 5%, the next call of the same
   coin won 14 of 14 times (15 big coins). The panic was only bigger than the first call thought.
-- **A coin can collapse for good.** That Bitcoin must fall, too, would have kept you out of five of the six collapses I
-  checked, but not out of the worst: in FTT's on November 8, 2022, two calls would have cost 37% and 29% of the whole
-  account. So use only money you can lose.
+- **A coin can collapse, and the good numbers above hide that,** because I know today which coins stayed big. In the test
+  without hindsight the account made about the same (+43% a year), but its worst drop was **-61%** instead of -12%: on
+  June 14, 2022, the coin XCN fell 71% within an hour, and after the purchase another 72%, with three quarters of the
+  money in it. That Bitcoin must fall, too, would have kept you out of five of six other collapses I checked, but not
+  out of FTT's on November 8, 2022: two calls would have cost 37% and 29% of the whole account. So use only money you
+  can lose.
 - **It comes in bunches.** On half of the days there was only one call, on a few about ten. Then the money isn't enough
   for all of them, and one bad hour hits all of it at once. In between, months can pass without any call.
 - **You'll miss some.** In the crashes since August 2026 the pools on Solana stayed close to the exchange (mostly within
@@ -779,7 +793,7 @@ price was on average the same, after a minute 0.3% lower. But don't be faster th
 made only +2.0% instead of +3.6%, because the fall usually goes on.
 
 All warnings of the [quick crashes](#-quick-crashes) count here, too: months can pass without a call, a year can bring
-nothing, and if a coin collapses for good, a third of the money or more can be gone at once. The whole plan also holds
+nothing, and if a coin collapses, half of the money or more can be gone at once. The whole plan also holds
 Bitcoin, ETH and SOL for days or weeks. Only use money you can lose.
 
 **How it takes care of real money**
