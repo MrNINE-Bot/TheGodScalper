@@ -46,6 +46,12 @@ to 140 hours the maker takes out all the money in one blow: 21 of 22 such coins 
 2 of 3 coins above 50,000 SOL ($3 million) look like this, often with names that sound official ("United States Quantum
 Reserve", "Federal Crypto Reserve"). Don't buy them, however good the chart looks. This bot's rules keep it out of them.
 
+💡 **The one way memecoins did earn:** old, big ones, bought within minutes after a [quick crash](#-quick-crashes), while
+Bitcoin fell, too, and sold 90 minutes later. DOGE and PEPE: 36 purchases since November 2023, +5% each after costs, 3 of
+4 won, on about 6 days a year. SHIB, FLOKI and three others did the same (55 purchases, +5%), but they have no real market
+on Solana. Solana's younger memecoins like WIF, FARTCOIN and TRUMP made nothing (31 purchases, the worst one -35%). The
+[crash trader](#-crash-trader-buys-and-sells-by-itself) already buys DOGE and PEPE.
+
 **What did hold up, over years of data:** four ideas with bigger coins. All run in the
 [dip caller](#-dip-caller-separate-alert-only-bot), with practice money. The
 [crash trader](#-crash-trader-buys-and-sells-by-itself) buys and sells by itself: only the first one, or all four together.
@@ -166,6 +172,8 @@ Also tried and dropped:
 - Solana's and other known memecoins at weekends, in weeks after they did better than Bitcoin, while pump.fun earns more
   than usual, or right after DOGE or another big one jumps (nothing on average). After a jump of SOL they do follow a few
   minutes late, but only by 0.1%, and the costs are 0.3%
+- memecoins that crash together while Bitcoin is calm (12 times since 2024: +2.7% on average, but it gained the crash
+  trader nothing: its extra purchases made -0.2% each)
 - betting against small memecoins: they fall so reliably that it should pay, but you'd have to borrow them, and the two
   services on Solana that offer it held less than $100,000 together
 
