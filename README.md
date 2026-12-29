@@ -26,6 +26,26 @@ Each strategy's own rules, replayed on recorded coins (December 2026), after fee
 margin of error. The replays leave out RugCheck, which would have skipped some of these coins. `/focus`
 shows the same results next to each choice.
 
+**What a memecoin does after you see it trading.** I took 100 random hours between July and December 2026, and every
+pump.fun coin worth more than 3,000 SOL (about $180,000) that was trading at that moment: 2,083 coins. Bought then and
+sold later, after costs:
+
+| | 6 hours | 1 day | 3 days | 7 days |
+|---|---|---|---|---|
+| All of them | -21% | **-59%** | -72% | **-85%** |
+| From a smaller sample: older than 10 days (50) | -10% | -5% | -24% | -30% |
+| Up 37% or more in a day, and near their high (33) | -22% | -33% | -65% | -74% |
+| Climbing in a straight line (45) | -17% | -39% | -89% | -100% |
+
+So there is no size, age or chart shape of memecoins that paid, and running after the strong ones was the worst.
+
+⚠️ **The trap: coins that climb in a straight line.** About 7 of 100 coins that graduate are pushed up to a market cap of
+50,000 to 39 million SOL by their own maker, seconds after they were created. Nobody else can buy before that. Then the
+maker's own 14 to 33 wallets paint a slow, steady climb (about 0.5% to 3% an hour) with thousands of tiny buys. After 13
+to 140 hours the maker takes out all the money in one blow: 21 of 22 such coins lost 76% to 100% within an hour. About
+2 of 3 coins above 50,000 SOL ($3 million) look like this, often with names that sound official ("United States Quantum
+Reserve", "Federal Crypto Reserve"). Don't buy them, however good the chart looks. This bot's rules keep it out of them.
+
 **What did hold up, over years of data:** four ideas with bigger coins. All run in the
 [dip caller](#-dip-caller-separate-alert-only-bot), with practice money. The
 [crash trader](#-crash-trader-buys-and-sells-by-itself) buys and sells by itself: only the first one, or all four together.
@@ -139,6 +159,15 @@ Also tried and dropped:
 - buying just before a coin graduates (new coins: -1% to +2%, ±5), or looking at who holds its supply by then (no
   clue in it, 305 coins)
 - relaunches of the same coin, stop losses of 10-50% on graduated coins, and "smart" early buyers
+- a ticket in every coin that graduates, kept for days (748 coins: 6 days later the middle one had lost everything, and
+  1 in 40 was above its price at graduation. The few giant winners were the traps from above, already pushed up)
+- coins of StonkFun and Raydium's other launchpads right after they graduate (108 random ones: -9% per trade)
+- for graduation mode: waiting for a lower price after the pick, or selling as soon as somebody big sells (no better)
+- Solana's and other known memecoins at weekends, in weeks after they did better than Bitcoin, while pump.fun earns more
+  than usual, or right after DOGE or another big one jumps (nothing on average). After a jump of SOL they do follow a few
+  minutes late, but only by 0.1%, and the costs are 0.3%
+- betting against small memecoins: they fall so reliably that it should pay, but you'd have to borrow them, and the two
+  services on Solana that offer it held less than $100,000 together
 
 ## Quick start
 ```bash
@@ -201,10 +230,10 @@ The same 104 picks out of 510 recorded graduations (Dec 11-23, 2026), after all 
 | The bot (3 s and 2 s) | **+11%** (±3) | 76% | 6% |
 | Coins it skipped | -1% to -3% | | |
 
-The rule was built on these coins, so this table flatters it. **The first 106 new coins** (66 live, 40
-rebuilt from the chain for days it never saw) averaged **-1% for the bot and -2% for a person**, and 21 of
-them lost more than half. The coins it skipped did about as well, so the score hardly finds better coins:
-the pattern it learned belonged to the two days it was built on. `/grad` shows your own score.
+The rule was built on these coins, so this table flatters it. **The first 106 new coins** (66 live, 40 rebuilt from
+the chain for days it never saw) averaged **-1% for the bot and -2% for a person**, and 21 of them lost more than
+half. Another 24 picks until December 29 averaged -2%. The coins it skipped did about as well, so the score hardly
+finds better coins: the pattern it learned belonged to the two days it was built on. `/grad` shows your own score.
 
 **Real SOL is locked until it's proven.** With `mode = "live"` it only practises, without spending
 anything, until 100 finished practice calls average clearly above zero (more than twice their margin of
