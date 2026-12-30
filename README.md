@@ -75,6 +75,9 @@ on Solana. Solana's younger memecoins like WIF, FARTCOIN and TRUMP made nothing 
 that people want to pay 3 times too much into, and sell the coin a day later. 12 of 16 won. Calls and practice money in the
 dip caller.
 
+**Not a money maker so far:** 💱 [arbitrage](#-arbitrage-finder-separate-alert-only-bot), buying a coin on one exchange
+and selling it on another. In its first hour +0.1% per trade after costs (8 trades). Calls and practice money only.
+
 💵 **The other three wait in dollars while the whole market falls** (Bitcoin below its average price of the last 200
 days), and that alone makes a big difference. Keep money that waits in USDC then, not in SOL. $100 became, in tests:
 
@@ -1176,19 +1179,34 @@ The fees it counts: both trades (0.1% to 0.3% each, as a new customer pays), sen
 from each transfer, and bringing the dollars back. Gate doesn't publish its fee for sending, so there it takes the
 highest one of the others. Its price list says 0.2% for a trade and its fee page 0.1%; the finder counts 0.2%.
 
-**What is left is small and rare.** In the first test, in the afternoon of December 30, 2026, only 3 to 5 gaps at a time
-were real after all costs, and with $200 the best one brought $1 to $1.50. With more money it's rarely more, because there
-isn't enough for sale. How many of them survive the transfer isn't proven yet: that is what the practice account is for.
+**What is left is small, and about nothing after the transfer.** I let it run for one hour in the afternoon of
+December 30, 2026, with at most $200 for each trade:
+
+| | |
+|---|---|
+| Calls | 13 |
+| Gone a minute later, before a person could buy | 5 |
+| Bought, sent and sold | 8, of which 5 won |
+| Hoped for at the purchase | +$10.64 |
+| **What came out** | **+$2.03, or +0.1% per trade** |
+
+One hour is far too short to prove anything, but it shows where the money goes: the gap closes while the coins are on the
+way. A second recording in the same hour had 59 gaps that were real after all costs, most of them for a few cents. After
+one minute only 19 were still open. So use it to learn and to watch, **not as a proven way to earn**, and let the practice
+account run for some weeks first.
 
 **What didn't work at all**
-- **Loops within one exchange** (dollars into Bitcoin, Bitcoin into another coin, that one back into dollars): I worked out 478 of
-  them with the real offers on seven exchanges. Not one paid, the best lost 0.4%.
+- **Loops within one exchange** (dollars into Bitcoin, Bitcoin into another coin, that one back into dollars): in that
+  hour I worked out 2,021 of them with the real offers on seven exchanges. Not one paid.
 - **Big coins between exchanges:** the best prices of seven exchanges for Bitcoin, ETH, SOL, XRP and DOGE were usually
   0.04% to 0.2% apart. Two trades cost at least 0.2%. Fast bots take everything above that.
 
 ⚠️ **Before you use real money**
 - **The gap can close while your coins are on the way.** They take 5 to 45 minutes, and then you own a small coin that
   may be falling.
+- **The buyers can be gone, too.** In the recording, $500 of BANANA should have brought $1. When it arrived on HTX, the
+  price was only a little lower, but so few buyers were left that selling all of it at once would have lost $211. Look at
+  the offers before you sell, and sell in small parts.
 - **A gap that stays open for hours often has a reason that isn't public:** the exchange is slow with this coin, or checks
   each transfer. Otherwise somebody would have taken it. Send a small amount first.
 - Exchanges can hold your money for days to check who you are, most of all after your first big transfer.
