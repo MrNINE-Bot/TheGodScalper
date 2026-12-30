@@ -209,6 +209,17 @@ def test_no_late_purchase_after_a_break(world):
     assert f.past[0]["missed"] and f.cash == 1000 and len(sent) == 1
 
 
+def test_a_restart_before_the_purchase(world, tmp_path):
+    a, b, f, sent = world
+    f.look(T)
+    g = A.Finder(send=sent.append, path=str(tmp_path / "arbitrage.json"), exchanges=[a, b])
+    g.follow(T + 70)                                             # it doesn't know yet what can be moved
+    assert not g.lots[0]["bought"] and len(sent) == 1
+    g.look(T + 71)
+    g.follow(T + 72)
+    assert g.lots[0]["bought"] and g.cash == 800 and len(sent) == 1
+
+
 def test_nobody_wants_all_of_it(world):
     a, b, f, sent = world
     f.look(T)

@@ -341,6 +341,8 @@ class Finder:
                 if any(x is q for x in self.lots):
                     self.finish(q, missed=True)
             return ""
+        if not self.nets.get(q["a"]) or not self.nets.get(q["b"]):
+            raise ConnectionError("just started, it isn't known yet what can be moved")
         price = self.x[q["a"]].book(q["coin"])[1][0][0]
         why, net, fee = self.route(q["coin"], q["a"], q["b"], price)
         g = Gap(q["coin"], q["a"], q["b"], 0.0, why, net, fee, self.home(q["a"], q["b"]))

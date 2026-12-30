@@ -1142,6 +1142,61 @@ Commands: `/check ADDRESS`, `/status`, `/crash`, `/gooddip`, `/trend`, `/grads`,
 `/set NAME VALUE` (e.g. `/set dipmin 40`;
 names: minage, run, dipmin, dipmax, bounce, buyers, window, liq, minbuy, maxfake, cooldown), `/pause`, `/resume`.
 
+## 💱 Arbitrage finder (separate alert-only bot)
+Looks for coins that cost less on one exchange than buyers pay on another: buy here, send the coins over, sell there. It
+compares all prices of **KuCoin, Gate, Bitget and HTX** every 20 seconds. **It only tells you and never trades.** It
+follows each call with practice money, so you see what would have come out of it.
+
+**Start it**
+1. In Telegram, make a bot of its own with @BotFather (`/newbot`) and copy its token.
+2. Double-click `start_arbitrage.bat` and paste the token. (Mac, Linux: put the token into `arbitrage_token.txt`, then
+   `python -m memebot.arbitrage`.) No exchange account or key is needed.
+3. Send `/start` to the new bot, wait a minute, then try `/now`.
+
+| Command | |
+|---|---|
+| `/now` | the gaps of this moment, how long they have been open, and why most of them aren't real |
+| `/status` | what it does, and how the practice money did |
+| `/money 500` | work with at most $500 for each trade (at first $200) |
+| `/least 0.5` | call from so many percent after all costs (at first 0.5%, and at least $1) |
+| `/use kucoin gate` | only the exchanges where you have an account, `/use all` for all |
+| `/off`, `/on` | no new calls, start again |
+| `/reset 1000` | a new practice account |
+
+**Most gaps aren't real.** At any moment on December 30, 2026, about 200 coins seemed to cost at least 1% less on one of
+the four exchanges than on another. So each gap has to pass these questions first:
+
+| Question | Of 200 gaps above 1% |
+|---|---|
+| Is it the same coin? Many share a name. It compares the coin's address on the blockchain, and the network | about 80 aren't, or nobody can tell |
+| Can it be sent and received right now? Many gaps are only there because that is switched off | about 65 can't |
+| Does anybody trade it on both sides ($10,000 a day), is the gap below 30%, and is there enough for sale to be worth it after all fees? | nearly all of the other 55 fail here |
+
+The fees it counts: both trades (0.1% to 0.3% each, as a new customer pays), sending the coin, a tax that some coins take
+from each transfer, and bringing the dollars back. Gate doesn't publish its fee for sending, so there it takes the
+highest one of the others. Its price list says 0.2% for a trade and its fee page 0.1%; the finder counts 0.2%.
+
+**What is left is small and rare.** In the first test, in the afternoon of December 30, 2026, only 3 to 5 gaps at a time
+were real after all costs, and with $200 the best one brought $1 to $1.50. With more money it's rarely more, because there
+isn't enough for sale. How many of them survive the transfer isn't proven yet: that is what the practice account is for.
+
+**What didn't work at all**
+- **Loops within one exchange** (dollars into Bitcoin, Bitcoin into another coin, that one back into dollars): I worked out 478 of
+  them with the real offers on seven exchanges. Not one paid, the best lost 0.4%.
+- **Big coins between exchanges:** the best prices of seven exchanges for Bitcoin, ETH, SOL, XRP and DOGE were usually
+  0.04% to 0.2% apart. Two trades cost at least 0.2%. Fast bots take everything above that.
+
+⚠️ **Before you use real money**
+- **The gap can close while your coins are on the way.** They take 5 to 45 minutes, and then you own a small coin that
+  may be falling.
+- **A gap that stays open for hours often has a reason that isn't public:** the exchange is slow with this coin, or checks
+  each transfer. Otherwise somebody would have taken it. Send a small amount first.
+- Exchanges can hold your money for days to check who you are, most of all after your first big transfer.
+- **Not every exchange takes customers from your country.** KuCoin and Bitget, for example, aren't open to people in the
+  USA and Canada, and the rules in Europe changed in 2026. Look at their terms first.
+- In many countries each trade counts for your taxes.
+- It loads about 2.5 GB a day, so don't run it on a mobile connection.
+
 ## 🧠 Thesis on every buy
 Each BUY message in Telegram now includes a short thesis: the idea, the signals that fired,
 safety check, main risk, exit plan and an honest track-record line. Below it is a
@@ -1184,6 +1239,7 @@ Optional: a free RPC key from Helius (`MEMEBOT_RPC_URL`) is faster and more reli
 | `sales.py` | token-sale calls (practice money) |
 | `trend.py` | trend accounts (practice money) |
 | `trader.py`, `parts.py`, `jupiter.py` | the crash trader, its four parts, and its swaps (practice or real money) |
+| `arbitrage.py`, `exchanges.py` | the arbitrage finder (alerts and practice money), and the prices it reads |
 | `portfolio.py` | positions, PnL, daily loss limit, JSON state |
 | `telegram.py` | alerts + remote commands |
 | `bot.py` | main loop |
