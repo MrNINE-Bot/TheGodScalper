@@ -175,7 +175,8 @@ Also tried and dropped:
   1 in 40 was above its price at graduation. The few giant winners were the traps from above, already pushed up)
 - coins of StonkFun and Raydium's other launchpads right after they graduate (108 random ones: -9% per trade)
 - riding the climb of a maker's coin and getting out in time (375 tries: the blow came at every age, most often in the
-  first two hours; held for 2 hours 61% won, but the average was -11%)
+  first two hours; held for 2 hours 61% won, but the average was -11%). Nothing gives the blow away: in most of 10
+  cases the painting went on as usual until that very second
 - buying a maker's coin before the maker pushes it up (85 coins, bought 10 seconds after they appeared: -19% within an
   hour). It can't be done: the big ones are up at 50,000 SOL and more from the second they appear
 - coins that only their maker could sell, while pump.fun's "boost" money buys them after graduation (the makers sell into
@@ -184,6 +185,14 @@ Also tried and dropped:
   4 won), so the losses of young coins don't come from the traps alone
 - old pump.fun coins that suddenly wake up with 8 times their usual trading (54 times: -8% within an hour, -20% within a
   day, 1 of 4 won)
+- dead coins that somebody brings back. When nearly all tokens of a graduated coin are back in its pool, it is worth
+  about 20 SOL and can't fall any further, so buying it risks only the costs (4%). Some do come back: one operator buys
+  such a coin in a single go, up to 4 times its price, waits for other bots to jump on and sells again after 10 seconds
+  to a few minutes. But it picks about 1 dead coin in 80, nothing shows which one or announces it, and of 175 that lay
+  there on December 24, 2026 none came back in the next 6 days: about -1% per ticket. Tickets in all dead coins, bought
+  only on the mornings when it was at work: about 0%
+- half-dead coins (26 to 57 SOL), which the same operator pushes up by about 50% on most days, mostly for less than a
+  minute (86 purchases: -14%, because everybody else goes on selling)
 - for graduation mode: waiting for a lower price after the pick, or selling as soon as somebody big sells (no better)
 - Solana's and other known memecoins at weekends, in weeks after they did better than Bitcoin, while pump.fun earns more
   than usual, or right after DOGE or another big one jumps (nothing on average). After a jump of SOL they do follow a few
