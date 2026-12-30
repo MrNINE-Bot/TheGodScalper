@@ -8,7 +8,7 @@ some days they sell everything in one blow, and everybody who bought has lost ne
 Three signs give it away:
 
 1. The start. A normal coin gets hundreds of purchases on pump.fun before it moves to PumpSwap. A trap was bought by its
-   maker alone: a handful of transactions, and it was created, bought out and moved within seconds.
+   maker alone: it was created, bought out and moved at once, with nothing or next to nothing in between.
 2. The chart. At least 11 of the last 12 hours went up, none fell more than 1%, together at least +3%.
 3. The holders. RugCheck finds that many of the biggest holders own nearly the same amount, as one person's wallets do.
 
@@ -33,7 +33,7 @@ import requests
 from .crash import SOL_MINT, USDC
 from .pumpfun import PUMP_PROGRAM, curve_address, decode_curve
 from .sales import Node
-from .solkeys import b58decode
+from .solkeys import b58decode, b58encode, find_program_address
 from .telegram import any_window, esc, plain, swap_link
 
 log = logging.getLogger("trapcheck")
@@ -41,11 +41,13 @@ log = logging.getLogger("trapcheck")
 DEX = "https://api.dexscreener.com"
 GECKO = "https://api.geckoterminal.com/api/v2/networks/solana"
 RUGCHECK = "https://api.rugcheck.xyz/v1/tokens"
+PUMPSWAP = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 MONEY = {SOL_MINT, USDC, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"}      # never the coin that is meant
 HOUR = 3600
 
 FEW, WITHIN = 15, 15            # transactions and seconds from the creation to the move, if the maker bought alone
-MANY, PAGES = 300, 5            # so many good transactions prove many buyers; pages of 1,000 to look through
+MANY = 300                      # so many good transactions before the move prove many buyers
+PAGE, PAGES = 1000, 5           # transactions per question, and questions
 HOURS, UP, FALL, GAIN = 12, 11, -0.01, 0.03         # the straight line
 GONE = -90                      # % in 24 hours: the blow has already come
 OLD = 10                        # days: a coin that its maker bought alone and that still lives is an exception
@@ -71,6 +73,18 @@ def is_address(x: str) -> bool:
         return len(b58decode(x)) == 32
     except KeyError:
         return False
+
+
+def shares_address(mint: str, quote: bytes = b"") -> str:
+    """The shares of the PumpSwap pool that a coin moves to. quote: what it is traded for (SOL if empty or zeros).
+
+    They are a coin of their own that nearly nobody ever touches, so its first transaction, the move, is found at once.
+    """
+    coin, amm = b58decode(mint), b58decode(PUMPSWAP)
+    mover, _ = find_program_address([b"pool-authority", coin], b58decode(PUMP_PROGRAM))
+    other = quote if any(quote) else b58decode(SOL_MINT)
+    pool, _ = find_program_address([b"pool", bytes(2), mover, coin, other], amm)
+    return b58encode(find_program_address([b"pool_lp_mint", pool], amm)[0])
 
 
 def straight(closes: list[float]) -> dict | None:
@@ -109,7 +123,9 @@ def answer(x: dict) -> str:
             "Nobody else could get in." if start["days"] < OLD else f"That was {start['days']:.0f} days ago. Most such "
             "coins are gone within a week, so this one is an exception, but its maker may still own most of it."))
     elif start and start["alone"] is None:
-        unclear.append("It has so many transactions on pump.fun that I can't see who bought it first.")
+        unclear.append("I can't see who bought it first" + (
+            ": thousands of failed transactions hide its beginning." if "trades" in start else
+            ". It didn't move from pump.fun to PumpSwap like the coins of today."))
     elif start:
         n = start["trades"]
         good.append("It was traded by many on pump.fun before its move to PumpSwap "
@@ -210,30 +226,43 @@ class TrapCheck:
         """How the coin was bought on pump.fun, before its move to PumpSwap. None: it doesn't come from pump.fun."""
         key = curve_address(mint)
         q = self.node.ask("getAccountInfo", key, {"encoding": "base64"})["value"]
-        curve = decode_curve(base64.b64decode(q["data"][0])) if q and q["owner"] == PUMP_PROGRAM else None
+        raw = base64.b64decode(q["data"][0]) if q and q["owner"] == PUMP_PROGRAM else b""
+        curve = decode_curve(raw)
         if curve is None:
             return None
         if not curve.complete:
             return {"moved": False, "sold": curve.progress}
-        good, before = [], {}
-        for _ in range(PAGES):                                          # newest first
-            page = self.node.ask("getSignaturesForAddress", key, {"limit": 1000, **before})
+        found, whole = self.history(shares_address(mint, raw[83:115]))
+        if not found or not whole:                                      # to Raydium, as all coins before March 2025
+            return {"moved": True, "alone": None}
+        move = found[-1]
+        t = self.node.ask("getTransaction", move["signature"],
+                          {"encoding": "json", "maxSupportedTransactionVersion": 1})
+        more = t["meta"].get("loadedAddresses") or {}
+        if key not in t["transaction"]["message"]["accountKeys"] + more.get("writable", []) + more.get("readonly", []):
+            raise ConnectionError("Solana: this node has forgotten the coin's beginning")
+        # Only what came before the move counts: big traps get hundreds of transactions in the seconds after it.
+        good, whole = self.history(key, move["signature"], MANY)
+        if not whole:                                                   # or thousands of failed ones hide the beginning
+            return {"moved": True, "alone": False if len(good) > MANY else None, "trades": len(good)}
+        born = good[-1]["blockTime"] if good else move["blockTime"]
+        seconds = move["blockTime"] - born
+        return {"moved": True, "alone": len(good) <= FEW and seconds <= WITHIN, "trades": len(good),
+                "seconds": seconds, "days": (self.clock() - born) / 86400}
+
+    def history(self, key: str, before: str = "", enough: int = 0) -> tuple[list[dict], bool]:
+        """An address's good transactions, the newest first, and if those are all. enough: stop when there are more."""
+        good = []
+        for _ in range(PAGES):
+            start = {"before": before} if before else {}
+            page = self.node.ask("getSignaturesForAddress", key, {"limit": PAGE, **start})
             good += [x for x in page if not x["err"]]
-            if len(good) > MANY or len(page) < 1000:
+            if len(page) < PAGE:
+                return good, True
+            if enough and len(good) > enough:
                 break
-            before = {"before": page[-1]["signature"]}
-        else:
-            return {"moved": True, "alone": None}                       # too long to find its beginning
-        born = good[-1]["blockTime"]
-        early = [x for x in reversed(good) if x["blockTime"] - born <= WITHIN]
-        if len(good) <= MANY and len(early) <= FEW:                     # is the move to PumpSwap one of them?
-            for x in early[1:] + early[:1]:
-                t = self.node.ask("getTransaction", x["signature"],
-                                  {"encoding": "json", "maxSupportedTransactionVersion": 1})
-                if any("Instruction: Migrate" in y for y in t["meta"].get("logMessages") or []):
-                    return {"moved": True, "alone": True, "seconds": x["blockTime"] - born,
-                            "days": (self.clock() - born) / 86400}
-        return {"moved": True, "alone": False, "trades": len(good)}
+            before = page[-1]["signature"]
+        return good, False
 
     # ---- the answer ----
     def look(self, address: str) -> dict | None:

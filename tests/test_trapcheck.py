@@ -20,7 +20,8 @@ from memebot.telegram import Telegram, plain
 
 REAL = json.loads(Path(__file__).with_name("trap_coins.json").read_text(encoding="utf-8"))
 NOW = REAL["now"]
-TRAP, NORMAL, BONK = (REAL[k]["mint"] for k in ("trap", "normal", "bonk"))
+COINS = ("trap", "normal", "bonk", "busy")
+TRAP, NORMAL, BONK, BUSY = (REAL[k]["mint"] for k in COINS)
 HOUR = 3600
 
 
@@ -35,7 +36,7 @@ class Answer:
 
 
 class Web:
-    """DexScreener, GeckoTerminal and RugCheck, with the answers they gave about three coins."""
+    """DexScreener, GeckoTerminal and RugCheck, with the answers they gave about four coins."""
 
     def __init__(self, down=(), candles=None, risks=None, pairs=None):
         self.down, self.candles, self.risks, self.pairs = down, candles, risks, pairs
@@ -45,7 +46,7 @@ class Web:
         self.asked.append(url)
         if any(x in url for x in self.down):
             return Answer({}, 429)
-        coins = [REAL[k] for k in ("trap", "normal", "bonk")]
+        coins = [REAL[k] for k in COINS]
         last = url.split("?")[0].rstrip("/").split("/")
         if "/tokens/v1/solana/" in url:
             found = [c for c in coins if c["mint"].lower() == last[-1].lower()]
@@ -62,24 +63,38 @@ class Web:
 
 
 class Chain:
-    """Solana's node: the account and the transactions of a coin on pump.fun."""
+    """Solana's node: a coin's account on pump.fun, its transactions there, and those of the shares of its pool.
 
-    def __init__(self, account="real", signatures=None, logs=None):
-        self.account, self.signatures, self.logs, self.asked = account, signatures, logs, []
+    signatures: other ones, newest first. The one called "move" is the move to PumpSwap.
+    """
+
+    def __init__(self, account="real", signatures=None, shares=None, forgetful=False):
+        self.account, self.signatures, self.shares, self.forgetful = account, signatures, shares, forgetful
+        self.asked = []
+        self.curves = {curve_address(REAL[k]["mint"]): REAL[k] for k in COINS}
+        self.pools = {T.shares_address(REAL[k]["mint"]): REAL[k] for k in COINS}
 
     def ask(self, method, *params):
         self.asked.append(method)
-        coins = {curve_address(REAL[k]["mint"]): REAL[k] for k in ("trap", "normal", "bonk")}
         if method == "getAccountInfo":
-            return {"value": coins[params[0]]["account"] if self.account == "real" else self.account}
+            return {"value": self.curves[params[0]]["account"] if self.account == "real" else self.account}
         if method == "getSignaturesForAddress":
-            q = self.signatures if self.signatures is not None else coins[params[0]]["signatures"]
+            if params[0] in self.pools:
+                q = self.pools[params[0]]["shares"] if self.signatures is None else [
+                    x for x in self.signatures if x[0] == "move"]
+                q = q if self.shares is None else self.shares
+            else:
+                q = self.curves[params[0]]["signatures"] if self.signatures is None else self.signatures
             q = [{"signature": s, "blockTime": t, "err": {"x": 1} if bad else None} for s, t, bad in q]
             if "before" in params[1]:
                 q = q[[x["signature"] for x in q].index(params[1]["before"]) + 1:]
             return q[:params[1]["limit"]]
-        logs = self.logs if self.logs is not None else REAL["trap"]["logs"]
-        return {"meta": {"logMessages": logs.get(params[0], [])}}
+        known = [c["move"] for c in self.curves.values() if "move" in c and c["shares"][-1][0] == params[0]]
+        keys = known[0] if known else {"accountKeys": list(self.curves), "writable": [], "readonly": []}
+        if self.forgetful:
+            keys = {"accountKeys": ["somebody"], "writable": [], "readonly": []}
+        return {"transaction": {"message": {"accountKeys": keys["accountKeys"]}},
+                "meta": {"loadedAddresses": {k: keys[k] for k in ("writable", "readonly")}}}
 
 
 class Down:
@@ -153,7 +168,7 @@ def test_real_trap():
 def test_real_normal_coin():
     text = check(NORMAL)
     assert text.startswith("✅ No sign of a trap: Pope Leo XIV Dog ($Max)")
-    assert "(261 transactions)" in text and "goes up and down like a normal one" in text       # of its first 400
+    assert "(259 transactions)" in text and "goes up and down like a normal one" in text    # of its last 400 there
     assert "That doesn't make it a good buy" in text and "jup.ag" not in text
 
 
@@ -173,49 +188,86 @@ def test_link_of_a_market():
 
 
 # ---- the start ----
+def life(before, after=(), move=0.0, ago=7200):
+    """Transactions of a made-up coin, newest first: seconds from its creation, or (seconds, failed)."""
+    t0, out = NOW - ago, []
+    for name, q in (("a", before), ("move", [move]), ("z", after)):
+        for k, x in enumerate(q):
+            t, bad = x if isinstance(x, tuple) else (x, False)
+            out.append([name if name == "move" else f"{name}{k}", t0 + int(t), bad])
+    return out[::-1]
+
+
+def test_transactions_after_the_move_dont_count():
+    """A real trap that was worth 20 million SOL. It got 790 good transactions within 22 seconds, all but one after its
+    move, so it looked as if many had bought it on pump.fun."""
+    c = REAL["busy"]
+    born, move = c["signatures"][-1][1], c["shares"][-1]
+    assert sum(not bad and t - born <= 15 for _, t, bad in c["signatures"]) > 100
+    t = T.TrapCheck(session=Web(), node=Chain(), clock=lambda: move[1] + 14 * HOUR)
+    x = t.start(BUSY)
+    assert x == {"moved": True, "alone": True, "trades": 1, "seconds": 0, "days": x["days"]} and 0.5 < x["days"] < 0.6
+    text = plain(t.check(BUSY))
+    assert text.startswith("🚨 TRAP: don't buy UNITED GOLD RESERVE ($AU79)") and "in the same second" in text
+
+
+def test_address_of_the_shares():
+    assert T.shares_address(TRAP) == "FYNJEHzUAus1dKi47GTHkAFfyh3ab147sJ8sVYPEUjF2"
+    assert T.shares_address(TRAP, bytes(32)) == T.shares_address(TRAP)                      # zeros: it trades for SOL
+    assert T.shares_address(TRAP, b"\1" * 32) != T.shares_address(TRAP)
+
+
 def test_failed_purchases_dont_hide_it():
-    """Snipers can send thousands of purchases that fail. The handful of good ones comes long before."""
-    real = REAL["trap"]["signatures"]
-    snipers = [[f"s{k}", real[-1][1] + 3, True] for k in range(2500)]
-    chain = Chain(signatures=snipers + real)
-    assert "bought the whole coin alone" in check(chain=chain)
-    assert chain.asked.count("getSignaturesForAddress") == 3
-    chain = Chain(signatures=[[f"s{k}", real[-1][1] + 3, True] for k in range(9000)] + real)
-    text = check(chain=chain, web=Web(candles=wild(), risks=[]))
-    assert text.startswith("✅") and "so many transactions on pump.fun that I can't see who bought it first" in text
-    assert chain.asked.count("getSignaturesForAddress") == T.PAGES
+    """Snipers can send thousands of purchases that fail, before and after the move."""
+    after = Chain(signatures=life([0], [(3, True)] * 9000))
+    assert "bought the whole coin alone" in check(chain=after)
+    assert after.asked.count("getSignaturesForAddress") == 2                                # they cost no question
+    before = Chain(signatures=life([0] + [(1, True)] * 2500, move=2))
+    assert "alone, 2 seconds after creating it" in check(chain=before)
+    assert before.asked.count("getSignaturesForAddress") == 4
+    hidden = Chain(signatures=life([0] + [(1, True)] * 9000, move=2))
+    text = check(chain=hidden, web=Web(candles=wild(), risks=[]))
+    assert text.startswith("✅") and "thousands of failed transactions hide its beginning" in text
+    assert hidden.asked.count("getSignaturesForAddress") == 1 + T.PAGES
 
 
 def test_many_purchases():
-    q = [[f"x{k}", NOW - 5000 - k // 5, False] for k in range(4000)]
-    chain = Chain(signatures=q)
+    chain = Chain(signatures=life([k // 5 for k in range(4000)], move=900))
     assert "(more than 300 transactions)" in check(NORMAL, chain=chain)
-    assert chain.asked == ["getAccountInfo", "getSignaturesForAddress"]                    # one page is enough
+    assert chain.asked == ["getAccountInfo", "getSignaturesForAddress", "getTransaction", "getSignaturesForAddress"]
 
 
 def test_few_purchases_but_not_at_once():
-    """A coin that a few people bought slowly: the move isn't among the first transactions."""
-    t0 = NOW - 90_000
-    slow = [[f"x{k}", t0 + 600 * k, False] for k in range(30)][::-1]
-    text = check(chain=Chain(signatures=slow, logs={}), web=Web(candles=wild(), risks=[]))
-    assert text.startswith("✅") and "(30 transactions)" in text
+    """A coin that a few people bought slowly."""
+    chain = Chain(signatures=life([600 * k for k in range(12)], move=7000, ago=90_000))
+    text = check(chain=chain, web=Web(candles=wild(), risks=[]))
+    assert text.startswith("✅") and "(12 transactions)" in text
 
 
 def test_bundle_in_a_few_seconds():
-    t0 = NOW - 7200
-    q = [[f"x{k}", t0 + k // 3, False] for k in range(9)][::-1]
-    chain = Chain(signatures=q, logs={"x8": ["Program log: Instruction: MigrateV2"]})
-    assert "alone, 2 seconds after creating it" in check(chain=chain)
-    q = [[f"x{k}", t0 + k, False] for k in range(2)][::-1]
-    chain = Chain(signatures=q, logs={"x1": ["Program log: Instruction: Migrate"]})
-    assert "alone, 1 second after creating it" in check(chain=chain)
+    for before, move, words in (([k // 4 for k in range(8)], 2, "alone, 2 seconds after creating it"),
+                                ([0], 1, "alone, 1 second after creating it"),
+                                ([], 0, "alone, in the same second it was created")):       # all in one transaction
+        assert words in check(chain=Chain(signatures=life(before, move=move)))
 
 
 def test_old_survivor_is_only_a_warning():
-    q = [[s, t - 40 * 86400, bad] for s, t, bad in REAL["trap"]["signatures"]]
-    text = check(chain=Chain(signatures=q), web=Web(candles=wild(), risks=[]))
-    assert text.startswith("⚠️ Careful with") and "days ago" in text and "TRAP" not in text
-    assert check(chain=Chain(signatures=q)).startswith("🚨")            # but the line and the holders are enough
+    chain = Chain(signatures=life([0], ago=40 * 86400))
+    text = check(chain=chain, web=Web(candles=wild(), risks=[]))
+    assert text.startswith("⚠️ Careful with") and "40 days ago" in text and "TRAP" not in text
+    assert check(chain=chain).startswith("🚨")                           # but the line and the holders are enough
+
+
+def test_moved_elsewhere():
+    """Before March 2025 the coins moved to Raydium, so there are no shares of a PumpSwap pool."""
+    text = check(NORMAL, chain=Chain(shares=[]))
+    assert text.startswith("✅") and "It didn't move from pump.fun to PumpSwap like the coins of today" in text
+
+
+def test_a_node_that_forgets():
+    """Some free nodes only know the last days: then the shares' first transaction isn't the move."""
+    text = check(NORMAL, chain=Chain(forgetful=True))
+    assert text.startswith("❓") and "couldn't see who bought it first" in text
 
 
 def test_still_on_pumpfun():
@@ -362,7 +414,10 @@ def checker(chain, **cfg):
 
 def test_memebot_skips_coins_of_their_maker():
     assert checker(Chain()).crowd(TRAP) == (False, "its maker bought the whole coin alone: a trap")
-    assert checker(Chain()).crowd(NORMAL) == (True, "261 transactions on pump.fun")
+    assert checker(Chain()).crowd(BUSY)[0] is False
+    assert checker(Chain()).crowd(NORMAL) == (True, "259 transactions on pump.fun")
+    many = Chain(signatures=life([k // 5 for k in range(4000)], move=900))
+    assert checker(many).crowd(NORMAL) == (True, "more than 300 transactions on pump.fun")
     assert checker(Chain()).crowd(BONK) == (True, "")                       # not from pump.fun
     assert checker(Chain(account=curve(False))).crowd(TRAP) == (True, "")   # still there: nothing to see yet
     assert checker(Down(), skip_maker_owned=False).crowd(TRAP) == (True, "")
@@ -389,6 +444,11 @@ def test_own_node_first_then_the_free_one(monkeypatch):
     assert s.crowd(TRAP) == (True, "") and asked == ["https://my.node/?api-key=SECRET", Node.URL]
     monkeypatch.setattr(s.trap.node.s, "post", lambda url, **kw: Answer({}, 429))
     assert not s.crowd(TRAP)[0]
+    answers = {"https://my.node/?api-key=SECRET": [], Node.URL: ["old"]}                    # it has forgotten old days
+    monkeypatch.setattr(s.trap.node.s, "post", lambda url, **kw: Answer({"result": answers[url]}))
+    assert s.trap.node.ask("getSignaturesForAddress", "x") == ["old"]
+    answers[Node.URL] = []
+    assert s.trap.node.ask("getSignaturesForAddress", "x") == []
 
 
 @pytest.mark.parametrize("dex,alone,bought", [("pumpswap", True, False), ("pumpswap", False, True),

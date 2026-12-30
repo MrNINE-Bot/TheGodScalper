@@ -16,7 +16,7 @@ WAIT = 10                # seconds for the look at the blockchain: the bot can't
 
 
 class OwnNode(Node):
-    """Your own RPC first (rpc_url.txt). If it doesn't answer, Solana's free node."""
+    """Your own RPC first (rpc_url.txt). If it doesn't answer, or has forgotten old days, Solana's free node."""
 
     def __init__(self, url: str, session=None):
         super().__init__(session, pause=0)
@@ -26,9 +26,12 @@ class OwnNode(Node):
         why = ConnectionError("Solana: no node")
         for self.URL in self.urls:
             try:
-                return super().ask(method, *params, tries=tries)
+                x = super().ask(method, *params, tries=tries)
             except ConnectionError as e:
                 why = e
+                continue
+            if x != [] or self.URL == self.urls[-1]:
+                return x
         raise why
 
 
