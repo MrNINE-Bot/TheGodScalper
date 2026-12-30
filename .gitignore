@@ -31,4 +31,7 @@ trader.json*
 trader_token.txt
 trader_chat.txt
 trader_wallet_key.txt
+arbitrage.json*
+arbitrage_token.txt
+arbitrage_chat.txt
 before_update.zip

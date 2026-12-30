@@ -908,14 +908,14 @@ def open_wallet() -> Wallet:
     return Wallet(key, ([own] if own.startswith("http") else []) + list(NODES))
 
 
-def only_one(port: int = 47653) -> socket.socket:
+def only_one(port: int = 47653, *, who: str = "crash trader") -> socket.socket:
     """Two of these programs would buy everything twice. The running one holds a port of this PC (nothing listens)."""
     s = socket.socket()
     try:
         s.bind(("127.0.0.1", port))
     except OSError:
         s.close()
-        raise SystemExit("The crash trader is already running in another window. Close that one first.") from None
+        raise SystemExit(f"The {who} is already running in another window. Close that one first.") from None
     return s
 
 
