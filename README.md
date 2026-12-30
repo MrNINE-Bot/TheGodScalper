@@ -1057,8 +1057,9 @@ A second, separate Telegram bot that **only sends alerts, it never buys or sells
 
 ### 🔎 Trap check
 **Send the dip caller a coin's address, a link to the coin (DexScreener, pump.fun, Jupiter), or forward a post that holds
-one.** Within seconds it answers with 🚨 trap, ⚠️ careful or ✅ no sign of a trap, and says why. `/check ADDRESS` does the
-same, and without Telegram there is `python -m memebot.trapcheck ADDRESS`. It looks for three signs:
+one.** Within seconds it answers with 🚨 trap, ⚠️ careful or ✅ no sign of a trap, and says why. (Without your own RPC node an
+old coin can take half a minute.) `/check ADDRESS` does the same, and without Telegram there is
+`python -m memebot.trapcheck ADDRESS`. It looks for three signs:
 1. **Who bought it first?** A normal coin gets hundreds of purchases on pump.fun before it moves to PumpSwap. A trap was
    created, bought out by its maker alone and moved within seconds, nearly always within one. The blockchain keeps that
    forever. (Only what happened before the move counts: the biggest traps get hundreds of transactions right after it.)

@@ -84,6 +84,7 @@ def test_closeall_sells_and_notifies(tmp_path):
 def test_buy_notification(tmp_path):
     bot, fake = make_bot(tmp_path)
     bot.safety.is_safe = lambda t: (True, "score 1")
+    bot.safety.crowd = lambda t: (True, "")
     import memebot.bot as botmod
     orig = botmod.entry_signal
     botmod.entry_signal = lambda s, c: (True, "momentum")

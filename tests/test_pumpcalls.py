@@ -84,8 +84,10 @@ def test_limit_event_pauses_stream(monkeypatch):
 def test_callouts_boost_entry(tmp_path):
     bot, fake = make_bot(tmp_path)
     bot.safety.is_safe = lambda t: (True, "ok")
+    bot.safety.crowd = lambda t: (True, "")
     bot.cfg.scan.x_mode = "boost"
     bot.calls.key = "k"
+    bot.calls.smart_money = lambda t: (0.0, "", False)
     bot.calls.callers = {"top": Caller(1, 40, 2.0)}
     weak = snap(token=MINT)
     weak.buys_m5, weak.change_m5, weak.volume_h1, weak.sells_m5 = 10, 0.5, 15_000, 5

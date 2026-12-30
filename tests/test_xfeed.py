@@ -48,6 +48,7 @@ def test_token_meta_before_and_after_post():
 def test_xmode_only_and_boost(tmp_path):
     bot, fake = make_bot(tmp_path)
     bot.safety.is_safe = lambda t: (True, "ok")
+    bot.safety.crowd = lambda t: (True, "")
     weak = snap(token=MINT)
     weak.buys_m5, weak.change_m5, weak.volume_h1 = 10, 0.5, 15_000   # fails normal filters
     weak.created_at_ms = int((time.time() - 3600) * 1000)
@@ -64,6 +65,7 @@ def test_xmode_only_and_boost(tmp_path):
 def test_xmode_only_blocks_without_buzz(tmp_path):
     bot, fake = make_bot(tmp_path)
     bot.safety.is_safe = lambda t: (True, "ok")
+    bot.safety.crowd = lambda t: (True, "")
     good = snap(token="NOBUZZ")
     good.buys_m5, good.change_m5, good.volume_h1, good.sells_m5 = 50, 5, 100_000, 10
     good.created_at_ms = int((time.time() - 3600) * 1000)

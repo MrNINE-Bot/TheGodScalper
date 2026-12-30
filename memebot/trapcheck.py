@@ -190,13 +190,22 @@ def answer(x: dict) -> str:
 class QuickNode(Node):
     """A node that gets two quick tries (about a second apart if it's busy), because there is another one to ask."""
     TIMEOUT = 8
+    REST = 600                          # seconds without a question for a node that turned us away
+    resting: dict[str, float] = {}      # until when, for all look-ups
 
     def __init__(self, url: str, session=None):
         super().__init__(session, pause=0.1)
         self.URL = url
 
     def ask(self, method: str, *params, tries: int = 2):
-        return super().ask(method, *params, tries=tries)
+        if time.time() < self.resting.get(self.URL, 0):
+            raise ConnectionError("Solana: this node doesn't want to be asked now")
+        try:
+            return super().ask(method, *params, tries=tries)
+        except ConnectionError as e:
+            if "HTTP 403" in str(e):
+                self.resting[self.URL] = time.time() + self.REST
+            raise
 
 
 def nodes(own: str = "", session=None) -> list[Node]:
@@ -294,16 +303,18 @@ class TrapCheck:
             if not found or not whole:                                  # to Raydium, as all coins before March 2025
                 return {"moved": True, "alone": None}
             move = found[-1]["signature"]
-            if key not in self.transaction(node, move)[0]:
-                raise ConnectionError(FORGOTTEN)
+            if node.URL != Node.URL and key not in self.transaction(node, move)[0]:
+                raise ConnectionError(FORGOTTEN)                        # Solana's own node remembers everything
         # Only what came before the move counts: big traps get hundreds of transactions in the seconds after it.
         good, whole = self.history(node, key, move, many)
         if not whole:                                                   # or thousands of failed ones hide the beginning
             return {"moved": True, "alone": False if len(good) > many else None, "trades": len(good)}
-        if not good or mint not in self.transaction(node, good[-1]["signature"])[1]:
-            raise ConnectionError(FORGOTTEN)                            # only its creation is signed by the coin itself
+        if not good:
+            raise ConnectionError(FORGOTTEN)
         born = good[-1]["blockTime"]
         seconds = good[0]["blockTime"] - born
+        if seconds <= WITHIN and mint not in self.transaction(node, good[-1]["signature"])[1]:
+            raise ConnectionError(FORGOTTEN)                            # only its creation is signed by the coin itself
         return {"moved": True, "alone": len(good) <= FEW and seconds <= WITHIN, "trades": len(good),
                 "seconds": seconds, "days": (self.clock() - born) / 86400}
 
@@ -370,7 +381,7 @@ class TrapCheck:
 
     def _answer(self, found: list[str]):
         try:
-            self.send("🔎 Checking it. This takes a few seconds.")
+            self.send("🔎 Checking it. For an old coin this can take half a minute.")
             self.send(self.first(found))
         except Exception as e:
             log.warning("trap check failed (%s)", type(e).__name__)

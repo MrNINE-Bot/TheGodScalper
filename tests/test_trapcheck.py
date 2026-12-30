@@ -4,6 +4,7 @@ import json
 import struct
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -68,6 +69,7 @@ class Chain:
     signatures: other ones, newest first. The one called "move" is the move to PumpSwap.
     forgetful: it has forgotten the move, or ("start") only the coin's creation.
     """
+    URL = "a free node"
 
     def __init__(self, account="real", signatures=None, shares=None, forgetful=""):
         self.account, self.signatures, self.shares, self.forgetful = account, signatures, shares, forgetful
@@ -335,6 +337,40 @@ def test_which_nodes(monkeypatch):
         assert "SECRET" not in str(e.value)
     assert asked == [("https://my.node/?api-key=SECRET", 8)] * 2 + [(T.QUICK_NODE, 8)] * 2
     assert waited == [1, 1]
+
+
+def test_a_node_that_turns_us_away_gets_a_rest(monkeypatch):
+    now, asked, status = [NOW], [], [403]
+
+    class Web:
+        def post(self, url, **kw):
+            asked.append(url)
+            return Answer({"result": 5}, status[0])
+    monkeypatch.setattr(T, "time", SimpleNamespace(time=lambda: now[0], sleep=time.sleep))
+    monkeypatch.setattr(sales.time, "sleep", lambda s: None)
+    monkeypatch.setattr(T.QuickNode, "resting", {})
+    for k in range(3):                                                  # also for the next look-up
+        with pytest.raises(ConnectionError):
+            T.QuickNode(T.QUICK_NODE, Web()).ask("getHealth")
+    assert len(asked) == 2 and T.QuickNode("https://my.node", Web()).URL not in T.QuickNode.resting
+    now[0] += T.QuickNode.REST
+    status[0] = 200
+    assert T.QuickNode(T.QUICK_NODE, Web()).ask("getHealth") == 5
+    status[0] = 429                                                     # only busy: ask again
+    for k in range(3):
+        with pytest.raises(ConnectionError):
+            T.QuickNode(T.QUICK_NODE, Web()).ask("getHealth")
+    assert len(asked) == 2 + 1 + 6
+
+
+def test_solanas_own_node_gets_fewer_questions():
+    """It remembers everything, but takes 5 seconds or more for each look at an old coin."""
+    for coin, alone, more in ((NORMAL, False, []), (TRAP, True, ["getTransaction"])):
+        chain = Chain()
+        chain.URL = Node.URL
+        assert T.TrapCheck(node=chain, clock=lambda: NOW).start(coin)["alone"] is alone
+        assert chain.asked == ["getAccountInfo"] + ["getSignaturesForAddress"] * (len(chain.asked) - 1 - len(more)) + more
+        assert len(chain.asked) <= 4
 
 
 def test_the_known_move_saves_questions():
