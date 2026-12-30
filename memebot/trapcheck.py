@@ -50,7 +50,7 @@ FEW, WITHIN = 15, 15            # transactions and seconds from the creation to 
 MANY = 300                      # for the answer in words: "more than 300 transactions"
 SMALL, PAGE, PAGES = 100, 1000, 5                   # transactions per question, and questions
 FRESH = {"commitment": "confirmed"}                 # knows what happened a second ago, not only what is 13 seconds old
-QUICK_NODE = "https://solana-rpc.publicnode.com"    # answers at once, but only remembers about a day
+QUICK_NODE = "https://solana-rpc.publicnode.com"    # answers at once, but only remembers the last hours
 FORGOTTEN = "Solana: this node has forgotten the coin's beginning"
 HOURS, UP, FALL, GAIN = 12, 11, -0.01, 0.03         # the straight line
 GONE = -90                      # % in 24 hours: the blow has already come
@@ -187,22 +187,22 @@ def answer(x: dict) -> str:
     return "\n\n".join(y for y in (head + size, "\n".join(f"• {y}" for y in lines), end) if y)
 
 
-class OneTry(Node):
-    """A node that gets one try and a few seconds, because there is another one to ask."""
+class QuickNode(Node):
+    """A node that gets two quick tries (about a second apart if it's busy), because there is another one to ask."""
     TIMEOUT = 8
 
     def __init__(self, url: str, session=None):
-        super().__init__(session, pause=0)
+        super().__init__(session, pause=0.1)
         self.URL = url
 
-    def ask(self, method: str, *params, tries: int = 1):
+    def ask(self, method: str, *params, tries: int = 2):
         return super().ask(method, *params, tries=tries)
 
 
 def nodes(own: str = "", session=None) -> list[Node]:
     """Whom to ask, one after the other: your own node (rpc_url.txt), the quick one, and Solana's free one, which
     remembers everything, but takes 5 seconds for each look into its archive."""
-    return [OneTry(url, session) for url in (own, QUICK_NODE) if url and url != Node.URL] + [Node(session)]
+    return [QuickNode(url, session) for url in (own, QUICK_NODE) if url and url != Node.URL] + [Node(session)]
 
 
 class TrapCheck:

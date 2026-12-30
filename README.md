@@ -50,7 +50,7 @@ to ride the climb: 57% of 375 tries won something in 6 hours, but the blows made
 
 The coins that many people bought aren't a good buy either. 135 purchases in their first three days made -22% after 6
 hours and -41% after a day, costs included. Those that were just rising made -15% and -32%. Older coins lose more slowly:
-62 purchases made -8% after a day and -30% after a week.
+163 purchases of coins older than a day made -17% after a day and -37% after a week.
 
 💡 **The one way memecoins did earn:** old, big ones, bought within minutes after a [quick crash](#-quick-crashes), while
 Bitcoin fell, too, and sold 90 minutes later. DOGE and PEPE: 36 purchases since November 2023, +5% each after costs, 3 of

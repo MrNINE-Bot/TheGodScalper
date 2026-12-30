@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from memebot import bot as botmod
-from memebot import dipcaller, safety
+from memebot import dipcaller, safety, sales
 from memebot import trapcheck as T
 from memebot.bot import Bot
 from memebot.config import Config, SafetyConfig
@@ -318,11 +318,12 @@ def test_the_next_node_is_asked():
         t.start(TRAP)
 
 
-def test_which_nodes():
+def test_which_nodes(monkeypatch):
     urls = [n.URL for n in T.nodes("https://my.node/?api-key=SECRET")]
     assert urls == ["https://my.node/?api-key=SECRET", T.QUICK_NODE, Node.URL]
     assert [n.URL for n in T.nodes()] == [n.URL for n in T.nodes(Node.URL)] == [T.QUICK_NODE, Node.URL]
-    asked = []
+    asked, waited = [], []
+    monkeypatch.setattr(sales.time, "sleep", waited.append)
 
     class Web429:
         def post(self, url, timeout, **kw):
@@ -332,7 +333,8 @@ def test_which_nodes():
         with pytest.raises(ConnectionError) as e:
             n.ask("getHealth")
         assert "SECRET" not in str(e.value)
-    assert asked == [("https://my.node/?api-key=SECRET", 8), (T.QUICK_NODE, 8)]                 # one try each
+    assert asked == [("https://my.node/?api-key=SECRET", 8)] * 2 + [(T.QUICK_NODE, 8)] * 2
+    assert waited == [1, 1]
 
 
 def test_the_known_move_saves_questions():
