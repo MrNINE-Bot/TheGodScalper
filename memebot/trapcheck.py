@@ -12,10 +12,11 @@ Three signs give it away:
 2. The chart. At least 11 of the last 12 hours went up, none fell more than 1%, together at least +3%.
 3. The holders. RugCheck finds that many of the biggest holders own nearly the same amount, as one person's wallets do.
 
-It only reads public data (DexScreener, Solana's free public node, GeckoTerminal, RugCheck). It never trades, and "no
-sign of a trap" doesn't mean that a coin is a good buy (README, "Trap check").
+It only reads public data (DexScreener, GeckoTerminal, RugCheck, and the blockchain through your own node or free public
+ones). It never trades, and "no sign of a trap" doesn't mean that a coin is a good buy (README, "Trap check").
 
-Runs inside the dip caller (/check ADDRESS, or just send it the address), or by itself:
+Runs inside the dip caller (/check ADDRESS, or just send it the address). The dip caller and the memebot also look up
+the first sign by themselves (FirstBuyers), and leave out coins that their maker bought alone. Or run it by itself:
     python -m memebot.trapcheck ADDRESS
 """
 from __future__ import annotations
@@ -45,17 +46,21 @@ PUMPSWAP = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 MONEY = {SOL_MINT, USDC, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"}      # never the coin that is meant
 HOUR = 3600
 
-FEW, WITHIN = 15, 15            # transactions and seconds from the creation to the move, if the maker bought alone
-MANY = 300                      # so many good transactions before the move prove many buyers
-PAGE, PAGES = 1000, 5           # transactions per question, and questions
+FEW, WITHIN = 15, 15            # transactions and seconds from the creation to the last purchase of a maker alone
+MANY = 300                      # for the answer in words: "more than 300 transactions"
+SMALL, PAGE, PAGES = 100, 1000, 5                   # transactions per question, and questions
+FRESH = {"commitment": "confirmed"}                 # knows what happened a second ago, not only what is 13 seconds old
+QUICK_NODE = "https://solana-rpc.publicnode.com"    # answers at once, but only remembers about a day
+FORGOTTEN = "Solana: this node has forgotten the coin's beginning"
 HOURS, UP, FALL, GAIN = 12, 11, -0.01, 0.03         # the straight line
 GONE = -90                      # % in 24 hours: the blow has already come
 OLD = 10                        # days: a coin that its maker bought alone and that still lives is an exception
+EMPTY = 5000                    # dollars in the pool: a coin starts with about 10,000, the blow leaves next to nothing
 
 # 349 busy pump.fun coins worth 3,000 SOL and more, met at 100 random hours of July to December 2026 (README)
-BOUGHT_OUT = "Of 248 coins that were bought out like this, 96% lost more than 90% within a week."
+BOUGHT_OUT = "Of 258 coins that were bought out like this, 95% lost more than 90% within a week."
 CLIMBING = "Of 68 coins that climbed like this, 96% lost more than 90% within a week."
-OTHERS = ("That doesn't make it a good buy: 88 busy coins without these signs lost 23% within a week on average, and 1 "
+OTHERS = ("That doesn't make it a good buy: 81 busy coins without these signs lost 23% within a week on average, and 1 "
           "of 4 lost more than 90%.")
 HOW = ("Send me a coin's address, or a link to it from DexScreener, pump.fun or Jupiter, and I look for the signs of a "
        "trap. For example:\n/check <i>ADDRESS</i>")
@@ -116,16 +121,24 @@ def answer(x: dict) -> str:
     linked = held["linked"] if held else 0
     bad, good, unclear = [], [], []
 
-    if alone:
+    if start and "seconds" in start:
         n = start["seconds"]
-        when = f"{n} second{'s' if n > 1 else ''} after creating it" if n else "in the same second it was created"
-        bad.append(f"Its maker bought the whole coin alone, {when}. " + (
-            "Nobody else could get in." if start["days"] < OLD else f"That was {start['days']:.0f} days ago. Most such "
-            "coins are gone within a week, so this one is an exception, but its maker may still own most of it."))
+        when = f"{n} second{'s' if n > 1 else ''} after " if n else "in the same second "
+    if alone:
+        gone = x["money"] < EMPTY and x["cap"] < 5 * EMPTY if "money" in x else start["days"] > 1    # no market at all
+        bad.append(f"Its maker bought the whole coin alone, {when}it was created. " + (
+            "Nobody else could get in." if start["days"] < OLD or gone else f"That was {start['days']:.0f} days ago. "
+            "Most such coins are gone within a week, so this one is an exception, but its maker may still own most of "
+            "it."))
+        if gone:
+            bad.append("The blow has already come: nearly all of the money is gone from its pool.")
     elif start and start["alone"] is None:
         unclear.append("I can't see who bought it first" + (
             ": thousands of failed transactions hide its beginning." if "trades" in start else
             ". It didn't move from pump.fun to PumpSwap like the coins of today."))
+    elif start and start.get("seconds", WITHIN + 1) <= WITHIN:
+        bad.append(f"It was sold out {when}it was created, in {start['trades']} transactions. People can't click that "
+                   "fast: those were programs, and they may all belong to its maker.")
     elif start:
         n = start["trades"]
         good.append("It was traded by many on pump.fun before its move to PumpSwap "
@@ -158,11 +171,12 @@ def answer(x: dict) -> str:
     size = f"\nWorth {short(x['cap'])} on paper, with {short(x['money'])} in its pool." if x.get("cap") else ""
     if x.get("day", 0) <= GONE:
         size += f"\nIt has already lost {-x['day']:.0f}% within 24 hours."
-    trap, end = (alone and start["days"] < OLD) or (line and linked), ""
+    trap, end = (alone and (start["days"] < OLD or gone)) or (line and linked), ""
     if trap:
         head = f"🚨 <b>TRAP: don't buy {name}</b>"
-        end = ("Such a coin ends in one blow, when its maker sells everything. " + (BOUGHT_OUT if alone else CLIMBING) +
-               f"\n\nDo you own some? Then sell now: {swap_link(x['mint'], SOL_MINT)}.")
+        end = "Such a coin ends in one blow, when its maker sells everything. " + (BOUGHT_OUT if alone else CLIMBING)
+        if not (alone and gone):
+            end += f"\n\nDo you own some? Then sell now: {swap_link(x['mint'], SOL_MINT)}."
     elif bad:
         head = f"⚠️ <b>Careful with {name}</b>"
     elif "start" not in x:
@@ -173,10 +187,28 @@ def answer(x: dict) -> str:
     return "\n\n".join(y for y in (head + size, "\n".join(f"• {y}" for y in lines), end) if y)
 
 
+class OneTry(Node):
+    """A node that gets one try and a few seconds, because there is another one to ask."""
+    TIMEOUT = 8
+
+    def __init__(self, url: str, session=None):
+        super().__init__(session, pause=0)
+        self.URL = url
+
+    def ask(self, method: str, *params, tries: int = 1):
+        return super().ask(method, *params, tries=tries)
+
+
+def nodes(own: str = "", session=None) -> list[Node]:
+    """Whom to ask, one after the other: your own node (rpc_url.txt), the quick one, and Solana's free one, which
+    remembers everything, but takes 5 seconds for each look into its archive."""
+    return [OneTry(url, session) for url in (own, QUICK_NODE) if url and url != Node.URL] + [Node(session)]
+
+
 class TrapCheck:
-    def __init__(self, send=print, session=None, node: Node | None = None, clock=time.time):
+    def __init__(self, send=print, session=None, node: Node | None = None, clock=time.time, own: str = ""):
         self.send, self.s, self.clock = send, session or requests.Session(), clock
-        self.node = node or Node(self.s)
+        self.nodes = [node] if node else nodes(own, self.s)
         self.busy = threading.Lock()
 
     # ---- what other services know ----
@@ -222,47 +254,81 @@ class TrapCheck:
                 "danger": [str(x.get("name")) for x in risks if x.get("level") == "danger"]}
 
     # ---- what the blockchain knows ----
-    def start(self, mint: str) -> dict | None:
-        """How the coin was bought on pump.fun, before its move to PumpSwap. None: it doesn't come from pump.fun."""
-        key = curve_address(mint)
-        q = self.node.ask("getAccountInfo", key, {"encoding": "base64"})["value"]
-        raw = base64.b64decode(q["data"][0]) if q and q["owner"] == PUMP_PROGRAM else b""
-        curve = decode_curve(raw)
-        if curve is None:
-            return None
-        if not curve.complete:
-            return {"moved": False, "sold": curve.progress}
-        found, whole = self.history(shares_address(mint, raw[83:115]))
-        if not found or not whole:                                      # to Raydium, as all coins before March 2025
-            return {"moved": True, "alone": None}
-        move = found[-1]
-        t = self.node.ask("getTransaction", move["signature"],
-                          {"encoding": "json", "maxSupportedTransactionVersion": 1})
-        more = t["meta"].get("loadedAddresses") or {}
-        if key not in t["transaction"]["message"]["accountKeys"] + more.get("writable", []) + more.get("readonly", []):
-            raise ConnectionError("Solana: this node has forgotten the coin's beginning")
+    def start(self, mint: str, move: str = "", many: int = MANY) -> dict | None:
+        """How the coin was bought on pump.fun, before its move to PumpSwap. None: it doesn't come from pump.fun.
+
+        move: the signature of the move, if you know it. many: stop counting the purchases when there are more.
+        """
+        key, shares, why = curve_address(mint), "", None
+        if not move:
+            q = self.ask("getAccountInfo", key, {"encoding": "base64", **FRESH})["value"]
+            raw = base64.b64decode(q["data"][0]) if q and q["owner"] == PUMP_PROGRAM else b""
+            curve = decode_curve(raw)
+            if curve is None:
+                return None
+            if not curve.complete:
+                return {"moved": False, "sold": curve.progress}
+            shares = shares_address(mint, raw[83:115])
+        for node in self.nodes:                                         # the first one that remembers it
+            try:
+                x = self.purchases(node, mint, key, shares, move, many)
+                if x["alone"] is not None or node is self.nodes[-1]:
+                    return x
+            except ConnectionError as e:
+                why = e
+        raise why
+
+    def ask(self, *question):
+        """The first answer that any node gives."""
+        for node in self.nodes[:-1]:
+            try:
+                return node.ask(*question)
+            except ConnectionError:
+                pass
+        return self.nodes[-1].ask(*question)
+
+    def purchases(self, node, mint: str, key: str, shares: str, move: str, many: int) -> dict:
+        """What one node knows about a coin's purchases on pump.fun (key: its account there)."""
+        if not move:
+            found, whole = self.history(node, shares)
+            if not found or not whole:                                  # to Raydium, as all coins before March 2025
+                return {"moved": True, "alone": None}
+            move = found[-1]["signature"]
+            if key not in self.transaction(node, move)[0]:
+                raise ConnectionError(FORGOTTEN)
         # Only what came before the move counts: big traps get hundreds of transactions in the seconds after it.
-        good, whole = self.history(key, move["signature"], MANY)
+        good, whole = self.history(node, key, move, many)
         if not whole:                                                   # or thousands of failed ones hide the beginning
-            return {"moved": True, "alone": False if len(good) > MANY else None, "trades": len(good)}
-        born = good[-1]["blockTime"] if good else move["blockTime"]
-        seconds = move["blockTime"] - born
+            return {"moved": True, "alone": False if len(good) > many else None, "trades": len(good)}
+        if not good or mint not in self.transaction(node, good[-1]["signature"])[1]:
+            raise ConnectionError(FORGOTTEN)                            # only its creation is signed by the coin itself
+        born = good[-1]["blockTime"]
+        seconds = good[0]["blockTime"] - born
         return {"moved": True, "alone": len(good) <= FEW and seconds <= WITHIN, "trades": len(good),
                 "seconds": seconds, "days": (self.clock() - born) / 86400}
 
-    def history(self, key: str, before: str = "", enough: int = 0) -> tuple[list[dict], bool]:
+    @staticmethod
+    def history(node, key: str, before: str = "", enough: int = 0) -> tuple[list[dict], bool]:
         """An address's good transactions, the newest first, and if those are all. enough: stop when there are more."""
-        good = []
+        good, size = [], SMALL if 0 < enough < SMALL else PAGE          # a full page is there at once
         for _ in range(PAGES):
             start = {"before": before} if before else {}
-            page = self.node.ask("getSignaturesForAddress", key, {"limit": PAGE, **start})
+            page = node.ask("getSignaturesForAddress", key, {"limit": size, **FRESH, **start})
             good += [x for x in page if not x["err"]]
-            if len(page) < PAGE:
+            if len(page) < size:
                 return good, True
             if enough and len(good) > enough:
                 break
-            before = page[-1]["signature"]
+            before, size = page[-1]["signature"], PAGE
         return good, False
+
+    @staticmethod
+    def transaction(node, signature: str) -> tuple[list[str], list[str]]:
+        """The addresses in a transaction, and those that signed it."""
+        t = node.ask("getTransaction", signature, {"encoding": "json", "maxSupportedTransactionVersion": 1, **FRESH})
+        m, more = t["transaction"]["message"], t["meta"].get("loadedAddresses") or {}
+        return (m["accountKeys"] + more.get("writable", []) + more.get("readonly", []),
+                m["accountKeys"][:m["header"]["numRequiredSignatures"]])
 
     # ---- the answer ----
     def look(self, address: str) -> dict | None:
@@ -319,6 +385,46 @@ class TrapCheck:
             if text != NOT_FOUND:
                 return text
         return NOT_FOUND
+
+
+class FirstBuyers:
+    """Did its maker buy all of a coin? For programs that can't wait: the look-up runs in the background."""
+    TRIES, PAUSE = 3, 2         # a coin that moved seconds ago may need a second look
+    PATIENCE = 20               # seconds: then go on without an answer
+    AGAIN = 300                 # seconds until it asks again about a coin that nobody knew
+    KEEP = 5000                 # coins
+
+    def __init__(self, own: str = "", clock=time.time, trap=None):
+        self.trap, self.clock = trap or (lambda: TrapCheck(own=own)), clock       # a new one for each look-up
+        self.asked: dict[str, float] = {}
+        self.found: dict[str, str] = {}
+
+    def __call__(self, mint: str, move: str = "") -> str:
+        """"maker" (it bought all of it alone), "others", "?" (nobody knows), or "" while I'm still looking.
+
+        move: the signature of its move to PumpSwap, if you know it. That saves most of the questions."""
+        now = self.clock()
+        if mint not in self.asked or (now - self.asked[mint] >= self.AGAIN and self.found.get(mint, "?") == "?"):
+            if len(self.asked) >= self.KEEP:
+                self.asked, self.found = {}, {}
+            self.asked[mint] = now
+            self.found.pop(mint, None)
+            threading.Thread(target=self.look, args=(mint, move), daemon=True).start()
+        return self.found.get(mint) or ("" if now - self.asked[mint] < self.PATIENCE else "?")
+
+    def look(self, mint: str, move: str):
+        trap, why = self.trap(), "the blockchain doesn't show it"
+        for k in range(self.TRIES):
+            time.sleep(k * self.PAUSE)
+            try:
+                x = trap.start(mint, move, FEW) or {}
+                if x.get("alone") is not None:
+                    self.found[mint] = "maker" if x["alone"] else "others"
+                    return
+            except Exception as e:
+                why = str(e) if isinstance(e, ConnectionError) else type(e).__name__
+        log.info("no answer about who bought %s first (%s)", mint, why)
+        self.found[mint] = "?"
 
 
 def main():

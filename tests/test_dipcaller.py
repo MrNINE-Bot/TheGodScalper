@@ -57,8 +57,8 @@ def logs(*events):
     return ["Program log: Instruction: Buy"] + ["Program data: " + base64.b64encode(e).decode() for e in events]
 
 
-def run_dip(dc, t0):
-    dc.handle_logs(logs(create_event(int(2e14), int(80e9))), t0)            # graduates at 400 SOL mcap
+def run_dip(dc, t0, move=""):
+    dc.handle_logs(logs(create_event(int(2e14), int(80e9))), t0, move)      # graduates at 400 SOL mcap
     dc.handle_logs(logs(trade_event(True, 1000, 120, 2, 1)), t0 + 60)        # runs to 1000
     dc.handle_logs(logs(trade_event(False, 500, 85, 3, 2)), t0 + 12 * 60)    # dumps 50%
     for i in range(7):                                                       # buyers come back
@@ -83,6 +83,34 @@ def test_calls_a_dip_and_scores_it(tmp_path):
     # the scorecard survives a restart
     again = DipCaller(send=sent.append, calls_path=str(tmp_path / "calls.jsonl"))
     assert again.calls[-1].outcome == "win"
+
+
+def test_coins_that_their_maker_bought_alone_are_not_called():
+    who, asked, t0 = [""], [], 1_000_000.0
+
+    def caller():
+        sent = []
+        dc = DipCaller(send=sent.append, calls_path=None, first=lambda *a: asked.append(a) or who[0])
+        dc.check(t0 + 30)
+        run_dip(dc, t0, "move1")
+        assert not asked                                # only looked up once there is a dip to call
+        dc.check(t0 + 14 * 60 + 10)
+        return dc, sent
+    dc, sent = caller()
+    p = next(iter(dc.pools.values()))
+    assert not sent and asked == [(p.mint, "move1")]                                # still looking it up
+    who[0] = "others"
+    dc.check(t0 + 14 * 60 + 13)
+    assert len(sent) == 1 and "DIP CALL" in sent[0] and "who bought it first" not in sent[0]
+    who[0] = "maker"
+    asked.clear()
+    dc, sent = caller()
+    dc.check(t0 + 14 * 60 + 13)
+    assert not sent and not dc.calls and len(dc.traps) == 1
+    who[0] = "?"                                        # the blockchain didn't answer: call it, but say so
+    asked.clear()
+    dc, sent = caller()
+    assert len(sent) == 1 and "I couldn't see who bought it first" in sent[0]
 
 
 def test_no_call_while_sellers_dominate(tmp_path):

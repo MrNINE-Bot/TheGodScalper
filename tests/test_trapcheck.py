@@ -66,9 +66,10 @@ class Chain:
     """Solana's node: a coin's account on pump.fun, its transactions there, and those of the shares of its pool.
 
     signatures: other ones, newest first. The one called "move" is the move to PumpSwap.
+    forgetful: it has forgotten the move, or ("start") only the coin's creation.
     """
 
-    def __init__(self, account="real", signatures=None, shares=None, forgetful=False):
+    def __init__(self, account="real", signatures=None, shares=None, forgetful=""):
         self.account, self.signatures, self.shares, self.forgetful = account, signatures, shares, forgetful
         self.asked = []
         self.curves = {curve_address(REAL[k]["mint"]): REAL[k] for k in COINS}
@@ -90,10 +91,16 @@ class Chain:
                 q = q[[x["signature"] for x in q].index(params[1]["before"]) + 1:]
             return q[:params[1]["limit"]]
         known = [c["move"] for c in self.curves.values() if "move" in c and c["shares"][-1][0] == params[0]]
-        keys = known[0] if known else {"accountKeys": list(self.curves), "writable": [], "readonly": []}
-        if self.forgetful:
+        first = {(self.signatures or c.get("signatures") or [[""]])[-1][0] for c in self.curves.values()}
+        keys, signed = {"accountKeys": list(self.curves), "writable": [], "readonly": []}, 1
+        if known:
+            keys = known[0]
+        elif params[0] in first and params[0] != "move" and self.forgetful != "start":      # the coin signs its creation
+            keys, signed = keys | {"accountKeys": ["maker"] + [REAL[k]["mint"] for k in COINS]}, 1 + len(COINS)
+        if self.forgetful is True:
             keys = {"accountKeys": ["somebody"], "writable": [], "readonly": []}
-        return {"transaction": {"message": {"accountKeys": keys["accountKeys"]}},
+        return {"transaction": {"message": {"accountKeys": keys["accountKeys"],
+                                            "header": {"numRequiredSignatures": signed}}},
                 "meta": {"loadedAddresses": {k: keys[k] for k in ("writable", "readonly")}}}
 
 
@@ -161,14 +168,14 @@ def test_real_trap():
     assert text.startswith("🚨 TRAP: don't buy United States Federal Fund ($USFF)")
     assert "bought the whole coin alone, in the same second it was created" in text
     assert "climbs in a straight line" in text and "19 of its biggest holders own nearly the same" in text
-    assert "96% lost more than 90% within a week" in text and f"sell={TRAP}" in text
+    assert "95% lost more than 90% within a week" in text and f"sell={TRAP}" in text
     assert "on paper, with $1.3M in its pool" in text
 
 
 def test_real_normal_coin():
     text = check(NORMAL)
     assert text.startswith("✅ No sign of a trap: Pope Leo XIV Dog ($Max)")
-    assert "(259 transactions)" in text and "goes up and down like a normal one" in text    # of its last 400 there
+    assert "(more than 300 transactions)" in text and "goes up and down like a normal one" in text
     assert "That doesn't make it a good buy" in text and "jup.ag" not in text
 
 
@@ -209,6 +216,7 @@ def test_transactions_after_the_move_dont_count():
     assert x == {"moved": True, "alone": True, "trades": 1, "seconds": 0, "days": x["days"]} and 0.5 < x["days"] < 0.6
     text = plain(t.check(BUSY))
     assert text.startswith("🚨 TRAP: don't buy UNITED GOLD RESERVE ($AU79)") and "in the same second" in text
+    assert "The blow has already come" in text and "sell now" not in text                  # $1,258 are left in its pool
 
 
 def test_address_of_the_shares():
@@ -222,8 +230,8 @@ def test_failed_purchases_dont_hide_it():
     after = Chain(signatures=life([0], [(3, True)] * 9000))
     assert "bought the whole coin alone" in check(chain=after)
     assert after.asked.count("getSignaturesForAddress") == 2                                # they cost no question
-    before = Chain(signatures=life([0] + [(1, True)] * 2500, move=2))
-    assert "alone, 2 seconds after creating it" in check(chain=before)
+    before = Chain(signatures=life([0] + [(1, True)] * 2500 + [2], move=3))
+    assert "alone, 2 seconds after it was created" in check(chain=before)
     assert before.asked.count("getSignaturesForAddress") == 4
     hidden = Chain(signatures=life([0] + [(1, True)] * 9000, move=2))
     text = check(chain=hidden, web=Web(candles=wild(), risks=[]))
@@ -245,17 +253,37 @@ def test_few_purchases_but_not_at_once():
 
 
 def test_bundle_in_a_few_seconds():
-    for before, move, words in (([k // 4 for k in range(8)], 2, "alone, 2 seconds after creating it"),
-                                ([0], 1, "alone, 1 second after creating it"),
-                                ([], 0, "alone, in the same second it was created")):       # all in one transaction
+    for before, move, words in (([k // 4 for k in range(12)], 2, "alone, 2 seconds after it was created"),
+                                ([0, 1], 30, "alone, 1 second after it was created"),     # and a slow move
+                                ([0], 0, "alone, in the same second it was created")):
         assert words in check(chain=Chain(signatures=life(before, move=move)))
+    # nothing before the move, not even its creation: this node has forgotten it, or doesn't know the move yet
+    text = check(chain=Chain(signatures=life([], move=0)), web=Web(candles=wild(), risks=[]))
+    assert text.startswith("❓") and "node didn't answer" in text
+
+
+def test_sold_out_faster_than_people_can_click():
+    """Many transactions within seconds: that isn't a crowd, but it isn't proven that they are all its maker's."""
+    chain = Chain(signatures=life([k // 30 for k in range(100)], move=4))
+    text = check(chain=chain, web=Web(candles=wild(), risks=[]))
+    assert text.startswith("⚠️ Careful") and "sold out 3 seconds after it was created, in 100 transactions" in text
+    assert "traded by many" not in text and checker(chain).crowd(TRAP)[0]
+    slow = Chain(signatures=life([k for k in range(100)], move=100))
+    assert "traded by many on pump.fun before its move to PumpSwap (100 transactions)" in check(
+        chain=slow, web=Web(candles=wild(), risks=[]))
 
 
 def test_old_survivor_is_only_a_warning():
     chain = Chain(signatures=life([0], ago=40 * 86400))
     text = check(chain=chain, web=Web(candles=wild(), risks=[]))
-    assert text.startswith("⚠️ Careful with") and "40 days ago" in text and "TRAP" not in text
+    assert text.startswith("⚠️ Careful with") and "40 days ago" in text and "TRAP" not in text and "blow" not in text
     assert check(chain=chain).startswith("🚨")                           # but the line and the holders are enough
+    dead = REAL["trap"]["pairs"][0] | {"marketCap": 1300, "liquidity": {"usd": 1250.0}}
+    for pairs in ([dead], []):                                          # DexScreener forgets dead coins after a while
+        text = check(chain=chain, web=Web(candles=wild(), risks=[], pairs=pairs))
+        assert text.startswith("🚨 TRAP") and "The blow has already come" in text and "exception" not in text
+    new = check(chain=Chain(signatures=life([0], ago=60)), web=Web(candles=[], risks=[], pairs=[]))
+    assert new.startswith("🚨 TRAP") and "blow has" not in new             # DexScreener doesn't know it yet
 
 
 def test_moved_elsewhere():
@@ -265,9 +293,55 @@ def test_moved_elsewhere():
 
 
 def test_a_node_that_forgets():
-    """Some free nodes only know the last days: then the shares' first transaction isn't the move."""
-    text = check(NORMAL, chain=Chain(forgetful=True))
-    assert text.startswith("❓") and "couldn't see who bought it first" in text
+    """Some free nodes only know the last day: then the shares' first transaction isn't the move, or what they show
+    before the move doesn't go back to the coin's creation."""
+    for coin, forgetful in ((NORMAL, True), (TRAP, True), (TRAP, "start")):
+        text = check(coin, chain=Chain(forgetful=forgetful), web=Web(candles=wild(), risks=[]))
+        assert text.startswith("❓") and "couldn't see who bought it first" in text
+
+
+def test_the_next_node_is_asked():
+    class Broken(Chain):
+        def ask(self, method, *params):
+            self.asked.append(method)
+            raise ConnectionError("Solana: HTTP 429")
+    t = T.TrapCheck(clock=lambda: NOW)
+    for bad in (Broken(), Chain(shares=[]), Chain(forgetful=True), Chain(forgetful="start")):
+        good = Chain()
+        t.nodes = [bad, good]
+        assert t.start(TRAP)["alone"] is True and bad.asked and good.asked
+        t.nodes = [good, bad]
+        bad.asked.clear()
+        assert t.start(TRAP)["alone"] is True and not bad.asked
+    t.nodes = [Chain(shares=[]), Broken()]                              # nobody knows: that isn't "moved elsewhere"
+    with pytest.raises(ConnectionError):
+        t.start(TRAP)
+
+
+def test_which_nodes():
+    urls = [n.URL for n in T.nodes("https://my.node/?api-key=SECRET")]
+    assert urls == ["https://my.node/?api-key=SECRET", T.QUICK_NODE, Node.URL]
+    assert [n.URL for n in T.nodes()] == [n.URL for n in T.nodes(Node.URL)] == [T.QUICK_NODE, Node.URL]
+    asked = []
+
+    class Web429:
+        def post(self, url, timeout, **kw):
+            asked.append((url, timeout))
+            return Answer({}, 429)
+    for n in T.nodes("https://my.node/?api-key=SECRET", Web429())[:2]:
+        with pytest.raises(ConnectionError) as e:
+            n.ask("getHealth")
+        assert "SECRET" not in str(e.value)
+    assert asked == [("https://my.node/?api-key=SECRET", 8), (T.QUICK_NODE, 8)]                 # one try each
+
+
+def test_the_known_move_saves_questions():
+    """The dip caller sees the move itself. Then one question is enough for a normal coin, two for a trap."""
+    for coin, alone, n in ((NORMAL, False, 1), (TRAP, True, 2), (BUSY, True, 2)):
+        chain = Chain()
+        move = REAL[COINS[(TRAP, NORMAL, BONK, BUSY).index(coin)]]["shares"][-1][0]
+        x = T.TrapCheck(node=chain, clock=lambda: NOW).start(coin, move, T.FEW)
+        assert x["alone"] is alone and len(chain.asked) == n
 
 
 def test_still_on_pumpfun():
@@ -415,9 +489,9 @@ def checker(chain, **cfg):
 def test_memebot_skips_coins_of_their_maker():
     assert checker(Chain()).crowd(TRAP) == (False, "its maker bought the whole coin alone: a trap")
     assert checker(Chain()).crowd(BUSY)[0] is False
-    assert checker(Chain()).crowd(NORMAL) == (True, "259 transactions on pump.fun")
-    many = Chain(signatures=life([k // 5 for k in range(4000)], move=900))
-    assert checker(many).crowd(NORMAL) == (True, "more than 300 transactions on pump.fun")
+    assert checker(Chain()).crowd(NORMAL) == (True, "its maker wasn't the only buyer")
+    few = Chain(signatures=life([10 * k for k in range(99)], move=1000))
+    assert checker(few).crowd(NORMAL) == (True, "its maker wasn't the only buyer")
     assert checker(Chain()).crowd(BONK) == (True, "")                       # not from pump.fun
     assert checker(Chain(account=curve(False))).crowd(TRAP) == (True, "")   # still there: nothing to see yet
     assert checker(Down(), skip_maker_owned=False).crowd(TRAP) == (True, "")
@@ -434,21 +508,9 @@ def test_memebot_doesnt_wait_long(monkeypatch):
     assert not checker(Slow()).crowd(TRAP)[0] and time.time() - t0 < 0.3
 
 
-def test_own_node_first_then_the_free_one(monkeypatch):
-    s, asked = SafetyChecker(SafetyConfig(), rpc_url="https://my.node/?api-key=SECRET"), []
-
-    def post(url, **kw):
-        asked.append(url)
-        return Answer({}, 429) if "my.node" in url else Answer({"result": {"value": None}})
-    monkeypatch.setattr(s.trap.node.s, "post", post)
-    assert s.crowd(TRAP) == (True, "") and asked == ["https://my.node/?api-key=SECRET", Node.URL]
-    monkeypatch.setattr(s.trap.node.s, "post", lambda url, **kw: Answer({}, 429))
-    assert not s.crowd(TRAP)[0]
-    answers = {"https://my.node/?api-key=SECRET": [], Node.URL: ["old"]}                    # it has forgotten old days
-    monkeypatch.setattr(s.trap.node.s, "post", lambda url, **kw: Answer({"result": answers[url]}))
-    assert s.trap.node.ask("getSignaturesForAddress", "x") == ["old"]
-    answers[Node.URL] = []
-    assert s.trap.node.ask("getSignaturesForAddress", "x") == []
+def test_own_node_first():
+    s = SafetyChecker(SafetyConfig(), rpc_url="https://my.node/?api-key=SECRET")
+    assert [n.URL for n in s.trap.nodes] == ["https://my.node/?api-key=SECRET", T.QUICK_NODE, Node.URL]
 
 
 @pytest.mark.parametrize("dex,alone,bought", [("pumpswap", True, False), ("pumpswap", False, True),
@@ -459,7 +521,7 @@ def test_momentum_purchase(tmp_path, monkeypatch, dex, alone, bought):
     bot, said = Bot(cfg), []
     monkeypatch.setattr(bot, "notify", said.append)
     monkeypatch.setattr(bot.safety, "is_safe", lambda t: (True, "score 1"))
-    monkeypatch.setattr(bot.safety.trap, "start", lambda m: {"moved": True, "alone": alone, "trades": 250})
+    monkeypatch.setattr(bot.safety.trap, "start", lambda m, many: {"moved": True, "alone": alone, "trades": 25})
     monkeypatch.setattr(botmod, "entry_signal", lambda s, c: (True, "momentum"))
     coin = PairSnapshot(token="T1", symbol="PEPE", pair_address="P", dex=dex, quote_symbol="SOL", price_native=1e-6,
                         price_usd=1e-4, liquidity_usd=1e5, fdv=1e6, volume_m5=1, volume_h1=1, buys_m5=1, sells_m5=1,
@@ -467,4 +529,68 @@ def test_momentum_purchase(tmp_path, monkeypatch, dex, alone, bought):
     bot.look_for_entries(["T1"], {"T1": coin})
     assert ("T1" in bot.pf.positions) == bought
     assert bought or not said and bot.pf.last_exit["T1"] > 0        # no message, and not asked again for hours
-    assert not bought or ("score 1, 250 transactions on pump.fun" in said[0]) == (dex == "pumpswap")
+    assert not bought or ("score 1, its maker wasn't the only buyer" in said[0]) == (dex == "pumpswap")
+
+
+# ---- the look-up in the background, for the dip calls and the graduation picks ----
+def wait_for(first, mint, seconds=5):
+    end = time.monotonic() + seconds
+    while first.found.get(mint) is None and time.monotonic() < end:
+        time.sleep(0.01)
+    return first(mint)
+
+
+def buyers(chain, clock=lambda: NOW):
+    return T.FirstBuyers(clock=clock, trap=lambda: T.TrapCheck(node=chain(), clock=clock))
+
+
+def test_first_buyers_of_real_coins(monkeypatch):
+    monkeypatch.setattr(T.FirstBuyers, "PAUSE", 0)
+    first = buyers(Chain)
+    for mint, who in ((TRAP, "maker"), (BUSY, "maker"), (NORMAL, "others"), (BONK, "?")):
+        first(mint)
+        assert wait_for(first, mint) == who
+    first = buyers(Chain)
+    first(TRAP, REAL["trap"]["shares"][-1][0])
+    assert wait_for(first, TRAP) == "maker"
+
+
+def test_first_buyers_without_an_answer(monkeypatch):
+    monkeypatch.setattr(T.FirstBuyers, "PAUSE", 0)
+    now, nodes, looks = [NOW], [Down()], []
+    first = buyers(lambda: looks.append(1) or nodes[0], lambda: now[0])
+    first(TRAP)
+    assert wait_for(first, TRAP) == "?" and first(TRAP) == "?" and len(looks) == 1       # it doesn't ask all the time
+    nodes[0] = Chain()
+    now[0] += first.AGAIN
+    first(TRAP)
+    assert wait_for(first, TRAP) == "maker" and len(looks) == 2
+    now[0] += 10 * first.AGAIN
+    assert first(TRAP) == "maker" and len(looks) == 2                                    # that never changes
+
+
+def test_first_buyers_dont_make_anybody_wait(monkeypatch):
+    now, asked = [NOW], []
+    monkeypatch.setattr(T.FirstBuyers, "look", lambda self, *a: asked.append(a))         # hangs: never an answer
+    first = T.FirstBuyers(clock=lambda: now[0])
+    assert first(TRAP, "sig") == "" and first(TRAP, "sig") == ""
+    now[0] += first.PATIENCE
+    assert first(TRAP, "sig") == "?" and asked == [(TRAP, "sig")]
+    for k in range(first.KEEP + 5):                                                      # and it doesn't grow for ever
+        first(f"coin {k}")
+    assert len(first.asked) <= first.KEEP
+
+
+def test_a_second_look_at_a_coin_that_just_moved(monkeypatch):
+    """The move is there, but the node doesn't show anything before it yet: that isn't a maker who bought alone."""
+    monkeypatch.setattr(T.FirstBuyers, "PAUSE", 0)
+    chains = [Chain(signatures=life([], move=0)), Chain(signatures=life([10 * k for k in range(99)], move=1000))]
+    looks = []
+
+    class Late:
+        def ask(self, method, *params):
+            looks.append(method == "getSignaturesForAddress")
+            return chains[min(sum(looks), 2) - 1].ask(method, *params)
+    first = buyers(Late)
+    first(NORMAL, "move")
+    assert wait_for(first, NORMAL) == "others" and sum(looks) == 2

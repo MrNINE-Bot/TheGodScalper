@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from memebot.dipcaller import CREATE_POOL, DipCaller, Pool
-from memebot.gradcalls import (BUY_LAG_S, DECIDE_S, RULE, SELL_BY_S, SELL_LAG_S, GradCall, GradCaller,
+from memebot.gradcalls import (BUY_LAG_S, DECIDE_S, LOOK_S, RULE, SELL_BY_S, SELL_LAG_S, GradCall, GradCaller,
                                after_costs, clues, is_graduation, score)
 from memebot.solkeys import b58decode
 from tests.test_dipcaller import create_event, logs, trade_event
@@ -74,6 +74,23 @@ def test_weak_coins_are_skipped_but_followed_for_comparison():
     assert run(g, p, {}) == []
     assert len(g.done) == 1 and not g.done[0].pick
     assert "Coins I skipped: 1" in g.stats() and "No finished graduation calls yet" in g.stats()
+
+
+def test_a_coin_that_its_maker_bought_alone_is_never_a_pick(tmp_path):
+    for who, picked in (("maker", False), ("others", True), ("?", True), ("", True)):
+        asked, path = [], tmp_path / f"grads{who == 'maker'}.jsonl"
+        g, p = GradCaller(str(path), first=lambda *a: asked.append(a) or who), pool(STRONG)
+        p.move = "move1"
+        assert g.check({p.pool: p}, T0 + LOOK_S - 1) == [] and not asked          # the move must be on the chain first
+        assert g.check({p.pool: p}, T0 + LOOK_S) == [] and asked == [(STRONG["mint"], "move1")]
+        out = run(g, p, {})
+        assert bool(out) == picked and g.done[0].pick == picked and g.done[0].maker == (who == "maker")
+        assert g.done[0].score >= RULE["threshold"]
+        if who == "maker":
+            assert "Coins I skipped: 1" in g.stats() and GradCaller(str(path)).done == g.done
+    asked = []
+    g = GradCaller(None, first=lambda *a: asked.append(a) or "maker")
+    assert run(g, pool(WEAK), {}, start=1) == [] and not asked and not g.done[0].maker      # far from a pick
 
 
 def test_nothing_is_judged_on_incomplete_trades():

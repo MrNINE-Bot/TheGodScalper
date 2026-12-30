@@ -40,15 +40,17 @@ sold later, after costs:
 So there is no size, age or chart shape of memecoins that paid, and running after the strong ones was the worst.
 
 ⚠️ **The trap: most of these coins belong to their own maker.** Somebody creates a coin and buys all of it in the same
-second, before anybody else can. I looked up how 349 of those coins began: **256 (73%) were bought out like this**, and
-above 50,000 SOL ($3 million) it was 9 of 10. Then the maker's own 14 to 33 wallets paint a slow, steady climb (about 0.5%
-to 3% an hour) with thousands of tiny buys, up to a market cap of 39 million SOL, often under names that sound official
-("United States Quantum Reserve", "Federal Crypto Reserve"). In the end the maker takes out all the money in one blow:
-**93% of the 256 lost more than 90% within a week.** Don't buy them, however good the chart looks. Not sure about a coin?
+second, before anybody else can. I looked up how 2,488 such coins began: **2,114 (85%) were bought out like this**, and
+above 50,000 SOL ($3 million) it was 98%. Then the maker's own 14 to 33 wallets paint a slow, steady climb (about 0.5% to
+3% an hour) with thousands of tiny buys, up to a market cap of 96 million SOL, often under names that sound official
+("United States Quantum Reserve", "Federal Crypto Reserve"). In the end the maker takes out all the money in one blow. I
+followed 268 of them: **92% lost more than 90% within a week.** Don't buy them, however good the chart looks, and don't try
+to ride the climb: 57% of 375 tries won something in 6 hours, but the blows made it -23% on average. Not sure about a coin?
 [Send its address to the dip caller](#-trap-check). The memebot looks it up by itself before it buys, and skips them.
 
-The others aren't a good buy either, they only lose more slowly: 65 purchases of coins older than a day made -8% after a
-day and -30% after a week, costs included.
+The coins that many people bought aren't a good buy either. 135 purchases in their first three days made -22% after 6
+hours and -41% after a day, costs included. Those that were just rising made -15% and -32%. Older coins lose more slowly:
+62 purchases made -8% after a day and -30% after a week.
 
 💡 **The one way memecoins did earn:** old, big ones, bought within minutes after a [quick crash](#-quick-crashes), while
 Bitcoin fell, too, and sold 90 minutes later. DOGE and PEPE: 36 purchases since November 2023, +5% each after costs, 3 of
@@ -172,6 +174,16 @@ Also tried and dropped:
 - a ticket in every coin that graduates, kept for days (748 coins: 6 days later the middle one had lost everything, and
   1 in 40 was above its price at graduation. The few giant winners were the traps from above, already pushed up)
 - coins of StonkFun and Raydium's other launchpads right after they graduate (108 random ones: -9% per trade)
+- riding the climb of a maker's coin and getting out in time (375 tries: the blow came at every age, most often in the
+  first two hours; held for 2 hours 61% won, but the average was -11%)
+- buying a maker's coin before the maker pushes it up (85 coins, bought 10 seconds after they appeared: -19% within an
+  hour). It can't be done: the big ones are up at 50,000 SOL and more from the second they appear
+- coins that only their maker could sell, while pump.fun's "boost" money buys them after graduation (the makers sell into
+  it: -8% per trade)
+- the crowd's coins that still stand above their start an hour after graduation (28 coins: -48% within the next hour, 1 of
+  4 won), so the losses of young coins don't come from the traps alone
+- old pump.fun coins that suddenly wake up with 8 times their usual trading (54 times: -8% within an hour, -20% within a
+  day, 1 of 4 won)
 - for graduation mode: waiting for a lower price after the pick, or selling as soon as somebody big sells (no better)
 - Solana's and other known memecoins at weekends, in weeks after they did better than Bitcoin, while pump.fun earns more
   than usual, or right after DOGE or another big one jumps (nothing on average). After a jump of SOL they do follow a few
@@ -1049,7 +1061,8 @@ one.** Within seconds it answers with 🚨 trap, ⚠️ careful or ✅ no sign o
 same, and without Telegram there is `python -m memebot.trapcheck ADDRESS`. It looks for three signs:
 1. **Who bought it first?** A normal coin gets hundreds of purchases on pump.fun before it moves to PumpSwap. A trap was
    created, bought out by its maker alone and moved within seconds, nearly always within one. The blockchain keeps that
-   forever.
+   forever. (Only what happened before the move counts: the biggest traps get hundreds of transactions right after it.)
+   If more transactions than that bought it up within 15 seconds, those were programs, and you get a ⚠️.
 2. **Does the chart climb in a straight line?** 11 of the last 12 hours up, none down by more than 1%, at least +3%
    together. Normal coins do that in about 1 of 1,000 hours, traps that are older than 12 hours in 6 of 10.
 3. **Do many of the biggest holders own nearly the same amount?** That's typical of wallets that all belong to one
@@ -1060,18 +1073,19 @@ How good are they? In 349 busy coins from 100 random hours of July to December 2
 
 | | Coins | Lost more than 90% | Average |
 |---|---|---|---|
-| Bought out by their maker, younger than 10 days | 248 | **96%** | -96% |
+| Bought out by their maker, younger than 10 days | 258 | **95%** | -95% |
 | Climbing in a straight line | 68 | **96%** | -95% |
-| Neither of the two | 88 | 27% | -23% |
+| Neither of the two | 81 | 26% | -23% |
 
 **✅ doesn't mean "buy".** It only means that these three signs are missing. A coin can still crash because its maker or a
 few big holders sell. A coin that is still on pump.fun can't be checked yet. If a coin that was bought out by its maker
-still lives after 10 days, you only get a ⚠️: there were just 8 of those, and 2 of them lost more than 90%.
+still lives after 10 days, you only get a ⚠️: there were just 10 of those, and 2 of them lost more than 90%.
 
 The memebot asks the first question, too, before it buys a coin that has left pump.fun (`skip_maker_owned` in
 `config.toml`). RugCheck's score already kept it out of the big traps, but not out of the small ones. Of 175 busy coins
-younger than 3 days and worth less than $20 million, 141 belonged to their maker. With the memebot's usual exits those
-lost 21% per purchase after costs, the others 4%.
+younger than 3 days and worth less than $20 million, 146 belonged to their maker. With the memebot's usual exits those
+lost 20% per purchase after costs, the others 5.5%. The dip caller's own calls for pump.fun coins and the graduation mode
+leave out such coins, too.
 
 ### 🎓 Graduation calls
 For about 5 minutes after a coin graduates, pump.fun's own "boost" money (about 17.6 SOL)
@@ -1079,7 +1093,8 @@ keeps buying it. Coins with **real demand** usually climb during those minutes a
 collapse: half of them are down 42% by minute 10 and 85% by minute 15. So:
 1. **20 seconds after graduation** the bot scores the coin on six clues: many different wallets
    buying in the first 2 seconds, few tiny trades, normal trade sizes, few same-size bot trades,
-   no single big buyer, no small group of big buyers. The best fifth gets a call.
+   no single big buyer, no small group of big buyers. The best fifth gets a call. A coin that its maker
+   bought alone never does (see [trap check](#-trap-check): 4 of 205 picks were such coins, -22% on average).
 2. **Buy within 30 seconds or skip it.**
 3. **Sell when the bot says SELL NOW**: at +30%, or 4:15 after graduation no matter what.
 
@@ -1107,6 +1122,8 @@ A dip is called when a coin that ran up has pulled back and buyers are coming ba
   under 0.05 SOL, and lots of same-size bot trades don't count; if over 40% of the volume is
   fake, no call (`/set maxfake 100` turns this off, `/set minbuy 0.1` raises the dust limit)
 - at least 40 SOL in the pool
+- its maker didn't buy the whole coin alone ([trap check](#-trap-check)): 3 of the 32 coins that were called in a week of
+  practice were such coins. If the blockchain doesn't answer, the call says so
 
 Every call is **scored**: a win if it goes +20% before -20% (within 60 min). You get a
 follow-up after 15 min and when it's scored, and `/stats` shows the running scorecard.

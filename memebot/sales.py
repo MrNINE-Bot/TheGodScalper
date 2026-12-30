@@ -79,6 +79,7 @@ TESTED = ("16 sales like this since March 2026: 12 won, +1.8% of all the money p
 class Node:
     """Solana's free public node: the sales, and who paid in how much."""
     URL = "https://api.mainnet-beta.solana.com"
+    TIMEOUT = 40
 
     def __init__(self, session=None, pause: float = 1.0):
         self.s, self.pause = session or requests.Session(), pause
@@ -88,8 +89,8 @@ class Node:
         for k in range(tries):
             wait = self.pause * (k + 1)
             try:
-                r = self.s.post(self.URL, timeout=40, json={"jsonrpc": "2.0", "id": 1, "method": method,
-                                                            "params": list(params)})
+                r = self.s.post(self.URL, timeout=self.TIMEOUT, json={"jsonrpc": "2.0", "id": 1, "method": method,
+                                                                      "params": list(params)})
                 x = r.json() if r.status_code == 200 else {}
                 if x.get("result") is not None:
                     return x["result"]

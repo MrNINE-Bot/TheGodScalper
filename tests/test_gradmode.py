@@ -10,6 +10,7 @@ from memebot.executor import Fill
 from memebot.gradcalls import DECIDE_S, EXTRA, SELL_BY_S, GradCall, fee
 from memebot.gradcalls import PROOF_CALLS
 from memebot.gradmode import BUY_LAG_S, SELL_LAG_S
+from memebot.trapcheck import FirstBuyers
 from tests.test_degen import say
 from tests.test_gradcalls import STRONG, T0, WEAK, pool
 from tests.test_momentum import pumping
@@ -21,7 +22,8 @@ MINT, BUY_AT = STRONG["mint"], DECIDE_S + BUY_LAG_S
 class World:
     """A bot in graduation mode, with a clock we move and prices we set."""
 
-    def __init__(self, tmp_path, monkeypatch, coin=STRONG):
+    def __init__(self, tmp_path, monkeypatch, coin=STRONG, who="others"):
+        monkeypatch.setattr(FirstBuyers, "look", lambda self, mint, move: self.found.update({mint: who}))
         monkeypatch.setattr(DipCaller, "stream", lambda self, url, stop: None)
         monkeypatch.setattr(gradmode.GradMode, "_loop", lambda self, stop: None)
         monkeypatch.setattr(gradmode.GradMode, "_find_name", lambda self, m: self.names.update({m: "MOON"}))
@@ -109,6 +111,16 @@ def test_weak_coins_are_not_bought_but_scored(tmp_path, monkeypatch):
     w = World(tmp_path, monkeypatch, WEAK)
     w.run({})
     assert not w.bot.pf.trades and [c.pick for c in w.bot.grad.card.done] == [False]
+
+
+def test_coins_that_their_maker_bought_alone_are_not_bought(tmp_path, monkeypatch):
+    w = World(tmp_path, monkeypatch, who="maker")
+    w.run({}, start=5)
+    assert not w.bot.pf.trades and len(w.bot.grad.card.done) == 1
+    c = w.bot.grad.card.done[0]
+    assert c.maker and not c.pick
+    w.bot.cfg.safety.skip_maker_owned = False            # [safety] in config.toml: buys them, too
+    assert gradmode.GradMode(w.bot).card.first is None
 
 
 def test_limits_stop_new_buys(world):

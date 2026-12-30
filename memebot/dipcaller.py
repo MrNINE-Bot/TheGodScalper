@@ -36,7 +36,7 @@ from .gradcalls import GradCaller, is_graduation
 from .quick import QuickCrashes
 from .sales import TokenSales
 from .telegram import any_window, plain
-from .trapcheck import TrapCheck
+from .trapcheck import FirstBuyers, TrapCheck
 from .trend import TrendAccount
 
 log = logging.getLogger("dipcaller")
@@ -133,6 +133,7 @@ class Pool:
     calls: int = 0
     last_call: float = 0.0
     canon: bool = False          # pump.fun itself made this pool (a real graduation)
+    move: str = ""               # signature of the transaction that made it
 
 
 @dataclass
@@ -157,10 +158,12 @@ class Call:
 
 class DipCaller:
     def __init__(self, rules: DipRules | None = None, send=print, calls_path: str | None = CALLS_FILE,
-                 lookup=None, pools_path: str | None = None, grads=None):
+                 lookup=None, pools_path: str | None = None, grads=None, first=None):
         self.rules = rules or DipRules()
         self.send = send
         self.lookup = lookup          # mint -> (name, symbol), optional
+        self.first = first            # who bought a coin first (trapcheck.FirstBuyers), optional
+        self.traps: set[str] = set()  # not called, because their maker bought them alone
         self.pools: dict[str, Pool] = {}
         self.calls: list[Call] = []
         self.calls_path = calls_path
@@ -234,7 +237,7 @@ class DipCaller:
                 f.write(json.dumps(dataclasses.asdict(c)) + "\n")
 
     # ---------- chain events ----------
-    def on_create_pool(self, b: bytes, now: float):
+    def on_create_pool(self, b: bytes, now: float, signature: str = ""):
         if len(b) < 205 or b58(b[82:114]) != WSOL or b[114] != 6:
             return
         pb, pq = struct.unpack_from("<QQ", b, 132)
@@ -243,7 +246,7 @@ class DipCaller:
         mcap = pq / pb * 1e6
         p = Pool(pool=b58(b[173:205]), mint=b58(b[50:82]), created=now, mcap0=mcap, price=mcap,
                  liq=pq / 1e9, peak=mcap, peak_t=now, low_since_peak=mcap,
-                 canon=is_graduation(b[50:82], b[18:50]))
+                 canon=is_graduation(b[50:82], b[18:50]), move=signature)
         with self.lock:
             self.pools[p.pool] = p
 
@@ -264,7 +267,7 @@ class DipCaller:
                 p.peak, p.peak_t, p.low_since_peak = p.price, now, p.price
             p.low_since_peak = min(p.low_since_peak, p.price)
 
-    def handle_logs(self, logs: list[str], now: float):
+    def handle_logs(self, logs: list[str], now: float, signature: str = ""):
         for line in logs:
             if not line.startswith("Program data: "):
                 continue
@@ -274,7 +277,7 @@ class DipCaller:
                 continue
             head = b[:8]
             if head == CREATE_POOL:
-                self.on_create_pool(b, now)
+                self.on_create_pool(b, now, signature)
             elif head == BUY:
                 self.on_trade(b, now, True)
             elif head == SELL:
@@ -337,7 +340,12 @@ class DipCaller:
                     del self.pools[key]
                     continue
                 if self.dips_on and not self.paused and self.why_not(p, now) is None:
-                    self._call(p, now)
+                    who = self.first(p.mint, p.move) if self.first else "others"
+                    if who == "maker" and p.mint not in self.traps:
+                        self.traps.add(p.mint)
+                        log.info("no call for the dip of %s: its maker bought the whole coin alone", p.mint)
+                    elif who in ("others", "?"):                       # "" = I'm still looking: see you in 3 seconds
+                        self._call(p, now, who)
             self._follow_up(now)
         self.save_pools(now)
 
@@ -353,7 +361,7 @@ class DipCaller:
         for text in out:
             self.send(text)
 
-    def _call(self, p: Pool, now: float):
+    def _call(self, p: Pool, now: float, who: str = "others"):
         p.calls += 1
         p.last_call = now
         name = ""
@@ -377,6 +385,8 @@ class DipCaller:
             f"Last {self.rules.window_min:g} min: {f['buyers']} real buyers, "
             f"{f['in']:.1f} SOL in / {f['out']:.1f} SOL out, fake volume {f['fake_pct']:.0f}% (ignored)\n"
             f"Graduated {(now - p.created) / 60:.0f} min ago\n"
+            + ("❓ I couldn't see who bought it first. Send me its address, and I check it for traps.\n"
+               if who == "?" else "") +
             f"<code>{p.mint}</code>\n"
             f"https://dexscreener.com/solana/{p.mint}\n"
             f"⚠️ Watch only: on past coins, dip calls lost about 5% each after fees. {st}."
@@ -518,7 +528,7 @@ class DipCaller:
                     r = json.loads(ws.recv())["params"]["result"]
                     self.slot, v = r.get("context", {}).get("slot", 0), r["value"]
                     if not v.get("err"):
-                        self.handle_logs(v.get("logs") or [], time.time())
+                        self.handle_logs(v.get("logs") or [], time.time(), v.get("signature") or "")
                 self.down_since = time.time()                          # leaving on purpose
             except Exception as e:
                 # the free public RPC cuts every stream about once every 2 minutes: come straight back
@@ -575,7 +585,8 @@ HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n\n<b>The best test
         "🎓 <b>Graduation calls</b>: a coin just moved to PumpSwap with strong real demand. Buy within "
         "30 seconds or skip it, and sell when I tell you (about 4 minutes at most). About zero after costs.\n"
         "📉 <b>Small-coin dips</b>: a pump.fun coin that ran up has pulled back and buyers are coming back. "
-        "Watch only: on past coins these lost money.\n\n"
+        "Watch only: on past coins these lost money.\n"
+        "I leave out coins that their maker bought alone.\n\n"
         "/check ADDRESS - is this coin a trap? The address or a link alone works, too\n"
         "/status - what it's watching\n/quick - how close a quick crash is, and the results (/quick off, on)\n"
         "/crash - how close a crash call is, and its results (/crash off, on)\n"
@@ -638,7 +649,8 @@ def main():
         tg = Telegram(token, os.getenv("MEMEBOT_DIPCALLER_CHAT_ID"), claim_file="dipcaller_chat.txt")
         tg.help, tg.menu, tg.name = HELP, MENU, "the dip caller"
     send = tg.send if tg else (lambda text: print("\n" + plain(text) + "\n", flush=True))
-    dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE, grads=GradCaller())
+    first = FirstBuyers(rpc)
+    dc = DipCaller(send=send, lookup=name_lookup, pools_path=POOLS_FILE, grads=GradCaller(first=first), first=first)
     trend, good, crash = TrendAccount(send=send), GoodDips(send=send), CrashCalls(send=send)
     quick, sales = QuickCrashes(send=send, crash=crash), TokenSales(send=send)
     if tg:
@@ -647,7 +659,7 @@ def main():
         tg.command("crash")(crash.command)
         tg.command("quick")(quick.command)
         tg.command("sales")(sales.command)
-        trap = TrapCheck(send)
+        trap = TrapCheck(send, own=rpc)
         tg.command("check")(trap.command)
         tg.on_message = trap.message
         tg.command("status")(lambda a: dc.status())

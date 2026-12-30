@@ -22,6 +22,7 @@ from .dexscreener import DexScreener
 from .dipcaller import DipCaller
 from .gradcalls import PROOF_CALLS, SELL_BY_S, TAKE_PROFIT, GradCall, GradCaller
 from .strategy import exit_signal
+from .trapcheck import FirstBuyers
 
 log = logging.getLogger("memebot")
 
@@ -40,8 +41,9 @@ class GradMode:
     def __init__(self, bot):
         self.bot = bot
         folder = Path(bot.cfg.execution.state_file).resolve().parent
+        first = FirstBuyers(bot.cfg.execution.rpc_url) if bot.cfg.safety.skip_maker_owned else None
         self.card = GradCaller(str(folder / FILE), BUY_LAG_S, SELL_LAG_S,
-                               on_pick=self._picked, on_done=self._scored)
+                               on_pick=self._picked, on_done=self._scored, first=first)
         self.card.on = False                     # it only keeps the score; the trades write messages
         self.on = False                          # may buy
         self.feed: DipCaller | None = None

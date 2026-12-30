@@ -22,6 +22,9 @@ from statistics import mean, stdev
 
 RULE = json.loads(Path(__file__).with_name("grad_rule.json").read_text(encoding="utf-8"))
 DECIDE_S = RULE["decide_s"]              # judge the first 20 seconds after graduation
+# Look up who bought it first, from this second on, if the score so far is nearly a pick. In 328 recorded graduations
+# that were 28% of all coins, and every later pick had at least 5 seconds for the answer.
+LOOK_S, NEARLY = 8, 0.05
 TAKE_PROFIT = RULE["take_profit"]        # +30%
 SELL_BY_S = 255                          # last sell alert: 4:15 after graduation
 BUY_LAG_S, SELL_LAG_S = 15, 10           # the scorecard gives you this long to tap the buttons
@@ -118,12 +121,14 @@ class GradCall:
     result: float | None = None    # % after costs
     sent: bool = False             # was the call sent (not paused / switched off)
     missed: float = 0.0            # seconds of its first 20 the feed was down
+    maker: bool = False            # no pick, only because its maker had bought all of it alone
 
 
 class GradCaller:
     def __init__(self, path: str | None = GRAD_CALLS_FILE, buy_lag: float = BUY_LAG_S,
-                 sell_lag: float = SELL_LAG_S, on_pick=None, on_done=None):
+                 sell_lag: float = SELL_LAG_S, on_pick=None, on_done=None, first=None):
         self.path = path
+        self.first = first                               # who bought a coin first (trapcheck.FirstBuyers), optional
         self.buy_lag, self.sell_lag = buy_lag, sell_lag
         self.on_pick, self.on_done = on_pick, on_done    # (call, clues) / (call): graduation mode
         self.on = True
@@ -144,7 +149,13 @@ class GradCaller:
         gaps: (from, to) times the chain feed was down; down_s: seconds it has been down right now."""
         out: list[str] = []
         for key, p in pools.items():
-            if key in self.judged or not p.canon or now - p.created < DECIDE_S:
+            if key in self.judged or not p.canon:
+                continue
+            if now - p.created < DECIDE_S:
+                if self.first and now - p.created >= LOOK_S:
+                    c = clues(p.trades, p.created)
+                    if c and score(c) >= RULE["threshold"] - NEARLY:
+                        self.first(p.mint, p.move)
                 continue
             self.judged.add(key)
             hole = missed(gaps, p.created)
@@ -154,8 +165,10 @@ class GradCaller:
             if not c or p.price <= 0:
                 continue
             s = score(c)
-            call = GradCall(mint=p.mint, pool=key, grad=p.created, t=now, score=round(s, 3),
-                            pick=s >= RULE["threshold"], price=p.price, missed=round(hole, 1))
+            good = s >= RULE["threshold"]
+            maker = good and bool(self.first) and self.first(p.mint, p.move) == "maker"
+            call = GradCall(mint=p.mint, pool=key, grad=p.created, t=now, score=round(s, 3), maker=maker,
+                            pick=good and not maker, price=p.price, missed=round(hole, 1))
             call.sent = call.pick and self.on and not quiet
             self.open.append(call)
             if call.sent:
