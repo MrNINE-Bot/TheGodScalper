@@ -37,6 +37,7 @@ x_window_min = 30   # pump.fun coins only; [] = any DEX
 use_rugcheck = true
 max_rugcheck_score = 30        # score_normalised, 0-100, lower = safer
 reject_on_danger_risk = true
+skip_maker_owned = true        # after pump.fun: skip coins that their own maker bought out alone (traps)
 blacklist = []
 
 [risk]

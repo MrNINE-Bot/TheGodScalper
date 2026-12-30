@@ -81,6 +81,7 @@ class SafetyConfig:
     use_rugcheck: bool = True
     max_rugcheck_score: int = 30       # rugcheck score_normalised, 0-100 (lower = safer)
     reject_on_danger_risk: bool = True
+    skip_maker_owned: bool = True      # after pump.fun: skip coins that their maker bought alone (trapcheck.py)
     blacklist: list[str] = field(default_factory=list)
 
 

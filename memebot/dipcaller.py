@@ -7,8 +7,9 @@ and scored, so /stats shows how good the calls really are. It also makes graduat
 calls (see gradcalls.py): coins with strong real demand right as they graduate, good-dip calls
 (see gooddip.py): rare days in rising markets when many strong bigger coins fall hard together,
 crash calls (see crash.py): hours in which Bitcoin, ETH and SOL crash together, and quick crashes
-(see quick.py): one big coin crashes within an hour, in any market. And calls for token sales that many
-people want (see sales.py).
+(see quick.py): one big coin crashes within an hour, in any market. Then calls for token sales that many
+people want (see sales.py). And it answers questions: send it a coin's address, and it tells you if the
+coin looks like a trap (see trapcheck.py).
 
 Run:  python -m memebot.dipcaller        (Windows: start_dipcaller.bat)
 Needs its OWN Telegram bot token (a second bot from @BotFather), in
@@ -35,6 +36,7 @@ from .gradcalls import GradCaller, is_graduation
 from .quick import QuickCrashes
 from .sales import TokenSales
 from .telegram import any_window, plain
+from .trapcheck import TrapCheck
 from .trend import TrendAccount
 
 log = logging.getLogger("dipcaller")
@@ -567,11 +569,14 @@ HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n\n<b>The best test
         "📈 <b>Trend accounts</b>: practice money that follows the one idea that held up over years of "
         "tests. One message a day.\n\n<b>Young idea, only few cases tested:</b>\n"
         "🪙 <b>Token sales</b>: a new project sells its coins at one price, and people pay in 3 times the money it "
-        "needs. Join by hand, and sell 24 hours after trading started. One or two a month.\n\n<b>Only for fun:</b>\n"
+        "needs. Join by hand, and sell 24 hours after trading started. One or two a month.\n\n"
+        "🔎 <b>Trap check</b>: send me a coin's address or a link to it, and I tell you if it looks like a trap.\n\n"
+        "<b>Only for fun:</b>\n"
         "🎓 <b>Graduation calls</b>: a coin just moved to PumpSwap with strong real demand. Buy within "
         "30 seconds or skip it, and sell when I tell you (about 4 minutes at most). About zero after costs.\n"
         "📉 <b>Small-coin dips</b>: a pump.fun coin that ran up has pulled back and buyers are coming back. "
         "Watch only: on past coins these lost money.\n\n"
+        "/check ADDRESS - is this coin a trap? The address or a link alone works, too\n"
         "/status - what it's watching\n/quick - how close a quick crash is, and the results (/quick off, on)\n"
         "/crash - how close a crash call is, and its results (/crash off, on)\n"
         "/gooddip - how close a good dip is, and its results (/gooddip off, on)\n"
@@ -581,7 +586,8 @@ HELP = ("<b>Dip caller</b> — alerts only, it never trades.\n\n<b>The best test
         "/dips off - stop small-coin dip calls (/dips on)\n/stats - how good those have been\n"
         "/rules - the small-coin dip rules\n/set NAME VALUE - change a rule, e.g. /set dipmin 40\n"
         "/pause - stop calling\n/resume - start again\n/help - this message")
-MENU = [("status", "What it's watching"), ("quick", "⚡ Quick crashes: how close, and the results"),
+MENU = [("check", "🔎 Is this coin a trap? /check ADDRESS"), ("status", "What it's watching"),
+        ("quick", "⚡ Quick crashes: how close, and the results"),
         ("crash", "💥 Crash calls: how close, and the results"),
         ("gooddip", "🟢 Good dips: how close, and the results"),
         ("trend", "📈 Trend accounts (practice money)"), ("sales", "🪙 Token sales: running now, and the results"),
@@ -641,6 +647,9 @@ def main():
         tg.command("crash")(crash.command)
         tg.command("quick")(quick.command)
         tg.command("sales")(sales.command)
+        trap = TrapCheck(send)
+        tg.command("check")(trap.command)
+        tg.on_message = trap.message
         tg.command("status")(lambda a: dc.status())
         tg.command("stats")(lambda a: dc.stats())
         tg.command("grads")(dc.grads_command)

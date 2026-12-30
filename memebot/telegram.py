@@ -125,6 +125,7 @@ class Telegram:
         self.help = HELP           # other bots (dipcaller) swap in their own help + menu
         self.menu = MENU
         self.name = "memebot"
+        self.on_message: Callable[[str], str | None] | None = None      # for messages that aren't commands
 
     # ---- low level ----
     def _call(self, method: str, http_timeout: float = 15, **params):
@@ -240,19 +241,24 @@ class Telegram:
             return
         if sender != self.chat_id:
             return  # ignore strangers
-        text = (msg.get("text") or "").strip()
+        text = (msg.get("text") or msg.get("caption") or "").strip()
         if text.startswith("/"):
             self._dispatch(text)
+        elif self.on_message:
+            links = [e["url"] for e in (msg.get("entities") or msg.get("caption_entities") or []) if e.get("url")]
+            self._reply("message", self.on_message, "\n".join([text, *links]))
 
     def _dispatch(self, text: str):
         cmd, _, arg = text[1:].partition(" ")
         cmd = cmd.split("@")[0].lower()   # handle /status@MyBot
-        fn = self.handlers.get(cmd)
+        self._reply("/" + cmd, self.handlers.get(cmd, lambda a: self.help), arg)
+
+    def _reply(self, what: str, fn: Callable, arg: str):
         try:
-            reply = fn(arg) if fn else self.help
+            reply = fn(arg)
         except Exception as e:
-            log.exception("command /%s failed", cmd)
-            reply = f"⚠️ /{esc(cmd)} failed: {esc(e)}"
+            log.exception("%s failed", what)
+            reply = f"⚠️ {esc(what)} failed: {esc(e)}"
         if isinstance(reply, tuple):     # (text, buttons)
             self.send(*reply)
         elif reply:

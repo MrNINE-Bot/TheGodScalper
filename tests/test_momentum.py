@@ -33,6 +33,7 @@ def test_runner_mode_buys_momentum_coins_with_own_exits(tmp_path, monkeypatch):
     monkeypatch.setattr(bot.chain, "start", lambda: None)
     monkeypatch.setattr(bot.learner, "start", lambda: None)
     monkeypatch.setattr(bot.safety, "is_safe", lambda t: (True, "ok"))
+    monkeypatch.setattr(bot.safety, "crowd", lambda t: (True, "250 transactions on pump.fun"))
     bot.chain.live_since = time.time() - 3600
     assert "rmomentum 1" in say(bot, fake, "/runner on")            # hint how to add momentum
     assert bot.cfg.risk.take_profit_pct == 300                       # runner exits

@@ -49,7 +49,7 @@ class Bot:
             cfg.execution.rpc_url,
             Path(cfg.execution.state_file).resolve().with_name("smart_wallets.json"))
         self.xbuzz = XBuzz(cfg.scan.x_window_min, cfg.scan.x_min_followers)
-        self.safety = SafetyChecker(cfg.safety)
+        self.safety = SafetyChecker(cfg.safety, rpc_url=cfg.execution.rpc_url)
         ex = cfg.execution
         if ex.mode == "live":
             if not cfg.private_key:
@@ -907,7 +907,7 @@ class Bot:
                 why += f" | curve {c.progress:.0f}%"
             if source == "momentum":
                 why = "📈 momentum: " + why
-            self._buy(token, snap.symbol, price, why, exits=exits, source=source)
+            self._buy(token, snap.symbol, price, why, exits=exits, source=source, moved=snap.dex != "pumpfun")
 
     def _can_open(self) -> bool:
         r = self.cfg.risk
@@ -947,10 +947,13 @@ class Bot:
 
     def _buy(self, token: str, symbol: str, price: float, why: str,
              feats: list | None = None, kols: list | None = None,
-             exits: dict | None = None, source: str = "") -> bool:
+             exits: dict | None = None, source: str = "", moved: bool = False) -> bool:
         r = dataclasses.replace(self.cfg.risk, **exits) if exits else self.cfg.risk
         grad = source == gradmode.SOURCE      # no time for RugCheck, and pump.fun made the pool itself
         safe, sreason = (True, gradmode.SAFE) if grad else self.safety.is_safe(token)
+        if safe and moved:                    # it trades on an exchange pool: who bought it before?
+            safe, who = self.safety.crowd(token)
+            sreason = who if not safe else f"{sreason}, {who}" if who else sreason
         if not safe:
             log.info("unsafe %s: %s", symbol, sreason)
             self.pf.last_exit[token] = time.time()          # cooldown: don't re-check
