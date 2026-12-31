@@ -1,4 +1,4 @@
-"""The three programs in a window (or a file) that knows only the old Windows letters: an emoji must not stop them."""
+"""The four programs in a window (or a file) that knows only the old Windows letters: an emoji must not stop them."""
 import os
 import subprocess
 import sys
@@ -13,6 +13,16 @@ T.only_one = lambda: T.socket.socket()
 T.stay_awake = lambda: None
 T.Trader.run = lambda self, stop: self.send("\U0001f916 still here")
 T.main()
+"""
+ARBITRAGE = """
+from memebot import arbitrage as A
+A.only_one = lambda *a, **k: A.threading.Lock()
+A.stay_awake = lambda: None
+def run(self, stop):
+    self.send("\U0001f916 still here")
+    raise SystemExit
+A.Finder.run = run
+A.main()
 """
 DIP_CALLER = """
 from memebot import dipcaller as D
@@ -36,7 +46,8 @@ M.main()
 """
 
 
-@pytest.mark.parametrize("code", [TRADER, DIP_CALLER, MEMEBOT], ids=["trader", "dip caller", "memebot"])
+@pytest.mark.parametrize("code", [TRADER, ARBITRAGE, DIP_CALLER, MEMEBOT],
+                         ids=["trader", "arbitrage", "dip caller", "memebot"])
 def test_a_window_without_emojis(tmp_path, code):
     env = {k: v for k, v in os.environ.items() if not k.startswith("MEMEBOT_")}
     r = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, timeout=60,
